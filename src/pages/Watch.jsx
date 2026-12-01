@@ -819,7 +819,7 @@ export default function Watch() {
       <img src='https://v2.showmine.ng/brand/logo.jpg' style={{ width: 80, height: 80, borderRadius: 16, marginBottom: '1.5rem' }} alt='Showmine TV' />
       <h2 style={{ fontSize: '1.8rem', fontWeight: 900, marginBottom: '.5rem' }}>Watch on the App</h2>
       <p style={{ color: 'rgba(255,255,255,.5)', fontSize: '.9rem', marginBottom: '2rem', maxWidth: 300 }}>Download the Showmine TV app for the best streaming experience.</p>
-      <a href='https://play.google.com/store/apps/details?id=com.showminetventertainment.showminetvapptv' target='_blank' rel='noopener noreferrer'
+      <a href='https://play.google.com/store/apps/details?id=com.showminetventertainment.showminetv' target='_blank' rel='noopener noreferrer'
         style={{ background: '#e50914', color: '#fff', borderRadius: 10, padding: '14px 28px', fontSize: '1rem', fontWeight: 800, textDecoration: 'none' }}>
         Download App
       </a>
