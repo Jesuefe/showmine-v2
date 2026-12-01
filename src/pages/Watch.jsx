@@ -149,6 +149,8 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
   const skipTimer = useRef(null);
   const tapRef = useRef({ t: 0, side: null, timer: null });
   const lastTouchAt = useRef(0);
+  const ctrlRef = useRef(true); // mirrors showControls so timers never read stale state
+  const setCtrl = (v) => { ctrlRef.current = v; setShowControls(v); };
   const [showVolume, setShowVolume] = useState(false);
   const [showBrightness, setShowBrightness] = useState(false);
   const [brightness, setBrightness] = useState(1);
@@ -409,22 +411,30 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     };
   }, [movieId, episodeId, url]);
 
-  const showControlsTemp = useCallback(() => {
-    setShowControls(true);
+  const armHide = useCallback(() => {
     clearTimeout(controlsTimer.current);
     controlsTimer.current = setTimeout(() => {
       const v = videoRef.current;
       if (v && v.paused) return; // keep controls up while paused
-      setShowControls(false);
-    }, 6000);
+      ctrlRef.current = false; setShowControls(false);
+    }, 4000);
   }, []);
+  const showControlsTemp = useCallback(() => {
+    ctrlRef.current = true; setShowControls(true);
+    armHide();
+  }, [armHide]);
 
-  const togglePlay = () => {
+  // Play/pause button: always acts (it used to be swallowed by the touch guard below).
+  const togglePlayNow = () => {
     const vid = videoRef.current;
     if (!vid) return;
-    if (Date.now() - lastTouchAt.current < 700) return; // touch taps are handled in onTouchEnd
-    if (vid.paused) { vid.play(); } else { vid.pause(); }
+    if (vid.paused) { vid.play().catch(() => {}); } else { vid.pause(); }
     showControlsTemp();
+  };
+  // Click on the picture itself: touch taps are handled in onTouchEnd, so ignore the synthesized click.
+  const togglePlay = () => {
+    if (Date.now() - lastTouchAt.current < 700) return;
+    togglePlayNow();
   };
 
   const seek = (secs) => {
@@ -469,7 +479,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
   const onTouchStart = (e) => {
     lastTouchAt.current = Date.now();
     // Buttons and the seek bar handle their own touches.
-    if (e.target.closest?.('button,input,[data-noseek]')) { touchStartRef.current = null; return; }
+    if (e.target.closest?.('button,input,[data-noseek]')) { touchStartRef.current = null; if (ctrlRef.current) armHide(); return; }
     touchStartRef.current = {
       x: pt(e.touches[0]).x,
       y: pt(e.touches[0]).y,
@@ -494,7 +504,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
         if (vid) { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); }
         showControlsTemp();
       } else {
-        setShowControls(false);
+        setCtrl(false);
         tapHaptic('medium');
         seek(zone === 'forward' ? 10 : -10);
       }
@@ -503,12 +513,9 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     tap.t = now; tap.side = zone;
     clearTimeout(tap.timer);
     tap.timer = setTimeout(() => {
-      setShowControls(v => {
-        clearTimeout(controlsTimer.current);
-        if (!v) controlsTimer.current = setTimeout(() => { const vv = videoRef.current; if (!(vv && vv.paused)) setShowControls(false); }, 6000);
-        return !v;
-      });
-    }, 260);
+      if (ctrlRef.current) { clearTimeout(controlsTimer.current); setCtrl(false); }
+      else showControlsTemp();
+    }, 250);
   };
 
   const onTouchEnd = (e) => {
@@ -563,7 +570,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
       }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
-      onMouseMove={showControlsTemp}
+      onMouseMove={() => { if (Date.now() - lastTouchAt.current > 1500) showControlsTemp(); }}
       onClick={togglePlay}
     >
       {kidsBlock && createPortal(<div onClick={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}><KidsTimeGate reason={kidsBlock} onExtended={(t) => { if (!blockedReason(t)) { setKidsBlock(null); setTimeout(() => videoRef.current?.play().catch(() => {}), 300); } }} /></div>, document.body)}
@@ -640,7 +647,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
           <button onClick={() => seek(-10)} style={{ background: 'rgba(0,0,0,.3)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '50%', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M12.5 3C7.81 3 4 6.81 4 11.5S7.81 20 12.5 20c4.69 0 8.5-3.81 8.5-8.5 0-.34-.02-.68-.06-1.01l1.77-1.77C23.19 9.9 23.5 10.68 23.5 11.5 23.5 17.3 18.8 22 13 22S2.5 17.3 2.5 11.5 7.2 1 13 1c2.4 0 4.6.85 6.33 2.26L17.5 5.09A8.46 8.46 0 0012.5 3z"/><text x="7" y="15" fill="white" fontSize="6" fontWeight="bold">10</text></svg>
           </button>
-          <button onClick={togglePlay} style={{ background: 'rgba(229,9,20,.9)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '50%', width: 64, height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 20px rgba(229,9,20,.5)' }}>
+          <button onClick={togglePlayNow} style={{ background: 'rgba(229,9,20,.9)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '50%', width: 64, height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 20px rgba(229,9,20,.5)' }}>
             {playing
               ? <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
               : <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><polygon points="5 3 19 12 5 21 5 3"/></svg>
