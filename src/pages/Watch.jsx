@@ -1,3 +1,4 @@
+import { isIOSShell } from '../utils/platform';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { showInterstitial, isAdMobAvailable } from '../services/admob';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -133,6 +134,9 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const iosShell = isIOSShell();
+  const [rot, setRot] = useState(false); // iPhone shell is portrait-locked: fake landscape by rotating the player 90deg
+  const pt = (t) => rot ? { x: t.clientY, y: window.innerWidth - t.clientX } : { x: t.clientX, y: t.clientY };
   const [showControls, setShowControls] = useState(true);
   const [loading, setLoading] = useState(true);
   const [skip, setSkip] = useState(null); // { side, amount, k }
@@ -419,6 +423,11 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
   };
 
   const toggleFullscreen = () => {
+    if (iosShell) {
+      const next = !rot; setRot(next); setFullscreen(next);
+      document.body.style.overflow = next ? 'hidden' : '';
+      return;
+    }
     const el = containerRef.current;
     if (!document.fullscreenElement) {
       el?.requestFullscreen?.() || el?.webkitRequestFullscreen?.();
@@ -428,6 +437,8 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
       setFullscreen(false);
     }
   };
+
+  const nativeFullscreen = () => { const v = videoRef.current; try { v?.webkitEnterFullscreen?.(); } catch (e) {} };
 
   const formatTime = (s) => {
     if (!s || isNaN(s)) return '0:00';
@@ -444,8 +455,8 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     // Buttons and the seek bar handle their own touches.
     if (e.target.closest?.('button,input,[data-noseek]')) { touchStartRef.current = null; return; }
     touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
+      x: pt(e.touches[0]).x,
+      y: pt(e.touches[0]).y,
       time: Date.now(),
       width: containerRef.current?.offsetWidth || 300,
     };
@@ -488,8 +499,8 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     lastTouchAt.current = Date.now();
     if (!touchStartRef.current) return;
     const { x, y, time, width } = touchStartRef.current;
-    const dx = e.changedTouches[0].clientX - x;
-    const dy = e.changedTouches[0].clientY - y;
+    const dx = pt(e.changedTouches[0]).x - x;
+    const dy = pt(e.changedTouches[0]).y - y;
     const dt = Date.now() - time;
     const isLeft = x < width / 2;
 
@@ -530,6 +541,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
       style={{
         position: 'relative', width: '100%', background: '#000',
         aspectRatio: '16/9', maxHeight: '82vh', overflow: 'hidden',
+        ...(rot ? { position: 'fixed', top: 0, left: '100vw', width: '100vh', height: '100vw', aspectRatio: 'auto', maxHeight: 'none', transformOrigin: 'top left', transform: 'rotate(90deg)', zIndex: 9999 } : null),
         filter: `brightness(${brightness})`,
         userSelect: 'none', touchAction: 'none'
       }}
@@ -625,7 +637,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
             <div style={{ height: 4, background: 'rgba(255,255,255,.2)', borderRadius: 2, cursor: 'pointer', position: 'relative' }}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
-                const pct = (e.clientX - rect.left) / rect.width;
+                const pct = rot ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width;
                 const vid = videoRef.current;
                 if (vid) vid.currentTime = pct * vid.duration;
               }}>
@@ -679,6 +691,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
                   )}
                 </div>
               )}
+              {iosShell && <button onClick={nativeFullscreen} style={{ background: 'none', border: '1px solid rgba(255,255,255,.5)', borderRadius: 4, color: '#fff', fontSize: '.62rem', padding: '2px 5px', marginRight: 6 }}>iOS player</button>}
               <button onClick={toggleFullscreen} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex' }}>
                 {fullscreen
                   ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3"/></svg>
@@ -777,7 +790,7 @@ function AdPlayer({ ad, onFinish, movieId }) {
 // 
 export default function Watch() {
   const { slug } = useParams();
-  const isNativeApp = !!(window.Capacitor?.isNativePlatform?.() || window.Android);
+  const isNativeApp = !!(window.Capacitor?.isNativePlatform?.() || window.Android || /w2n/i.test(navigator.userAgent || ''));
   if (!isNativeApp) return (
     <div style={{ background: '#000', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', padding: '2rem', textAlign: 'center' }}>
       <img src='https://v2.showmine.ng/brand/logo.jpg' style={{ width: 80, height: 80, borderRadius: 16, marginBottom: '1.5rem' }} alt='Showmine TV' />
