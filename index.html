@@ -9,6 +9,28 @@
     <meta property="og:title" content="Showmine TV — True African entertainment" />
     <meta property="og:image" content="https://v2.showmine.ng/brand/logo.jpg" />
     <title>Showmine TV — African movies, series & live TV</title>
+      <script>
+    /* iPhone App Store shell (WebToNative, UA contains "w2n/iOS"): app-like behaviour. Android/browsers are unaffected. */
+    (function () {
+      if (!/w2n\/iOS/i.test(navigator.userAgent || '')) return;
+      var de = document.documentElement; de.classList.add('ios-shell');
+      // 1) no zoom
+      var vp = document.querySelector('meta[name=viewport]');
+      if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false }); });
+      // 2) keep the login: the shell may wipe localStorage when the app closes, cookies survive -> mirror the 3 login keys into cookies
+      var K = ['showmine_token', 'showmine_user', 'showmine_profile'];
+      function setC(k, v) { try { document.cookie = 'sm_' + k + '=' + encodeURIComponent(v) + '; max-age=31536000; path=/; Secure; SameSite=Lax'; } catch (e) {} }
+      function delC(k) { try { document.cookie = 'sm_' + k + '=; max-age=0; path=/; Secure; SameSite=Lax'; } catch (e) {} }
+      function getC(k) { var m = document.cookie.match(new RegExp('(?:^|; )sm_' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; }
+      try {
+        K.forEach(function (k) { if (!localStorage.getItem(k)) { var v = getC(k); if (v) localStorage.setItem(k, v); } else if (getC(k) === null) { setC(k, localStorage.getItem(k)); } });
+        var si = Storage.prototype.setItem, ri = Storage.prototype.removeItem;
+        Storage.prototype.setItem = function (k, v) { si.call(this, k, v); if (this === window.localStorage && K.indexOf(k) > -1) setC(k, String(v)); };
+        Storage.prototype.removeItem = function (k) { ri.call(this, k); if (this === window.localStorage && K.indexOf(k) > -1) delC(k); };
+      } catch (e) {}
+    })();
+    </script>
   </head>
   <body style="background:#000">
     <div id="root"></div>
