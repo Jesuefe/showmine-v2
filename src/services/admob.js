@@ -1,4 +1,8 @@
 ﻿import { AdMob, InterstitialAdPluginEvents } from '@capacitor-community/admob';
+import { Capacitor } from '@capacitor/core';
+
+// AdMob only works inside a real Capacitor app (Android). The old iPhone shell is a plain web view: never wait on an ad there.
+const NATIVE = () => { try { return Capacitor.isNativePlatform(); } catch (e) { return false; } };
 
 const INTERSTITIAL_ID = 'ca-app-pub-1838174422371783/5805348252'; // Production ID
 
@@ -8,6 +12,7 @@ let retryCount = 0;
 const MAX_RETRIES = 3;
 
 export async function initAdMob() {
+  if (!NATIVE()) return;
   try {
     await AdMob.initialize({
       requestTrackingAuthorization: true,
@@ -36,6 +41,7 @@ export async function prepareInterstitial() {
 }
 
 export async function showInterstitial(callback) {
+  if (!NATIVE()) { if (callback) callback(); return; }
   if (!initialized || !interstitialReady) {
     // Try to prepare and wait briefly
     await prepareInterstitial();
@@ -64,5 +70,5 @@ export async function showInterstitial(callback) {
 }
 
 export function isAdMobAvailable() {
-  return initialized;
+  return NATIVE() && initialized;
 }

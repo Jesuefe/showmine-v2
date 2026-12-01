@@ -898,8 +898,9 @@ export default function Watch() {
     : { intro: { start: movie.intro_start, end: movie.intro_end }, credits: movie.credits_start };
   const ytId = stream_type === 'youtube' ? getYouTubeId(play_url) : '';
   const handlePlay = () => {
-    const startPlay = () => { setPlaying(true); if (ad) setShowAd(true); };
-    if (isAdMobAvailable()) showInterstitial(startPlay); else startPlay();
+    let started = false;
+    const startPlay = () => { if (started) return; started = true; setPlaying(true); if (ad) setShowAd(true); };
+    if (isAdMobAvailable()) { showInterstitial(startPlay); setTimeout(startPlay, 6000); } else startPlay(); // never let a stuck ad block the movie
   };
 
   return (
