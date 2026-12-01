@@ -136,6 +136,12 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
   const [fullscreen, setFullscreen] = useState(false);
   const iosShell = isIOSShell();
   const [rot, setRot] = useState(false); // iPhone shell is portrait-locked: fake landscape by rotating the player 90deg
+  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    const f = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', f); window.addEventListener('orientationchange', f);
+    return () => { window.removeEventListener('resize', f); window.removeEventListener('orientationchange', f); document.body.style.overflow = ''; };
+  }, []);
   const pt = (t) => rot ? { x: t.clientY, y: window.innerWidth - t.clientX } : { x: t.clientX, y: t.clientY };
   const [showControls, setShowControls] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -406,7 +412,11 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
   const showControlsTemp = useCallback(() => {
     setShowControls(true);
     clearTimeout(controlsTimer.current);
-    controlsTimer.current = setTimeout(() => setShowControls(false), 3000);
+    controlsTimer.current = setTimeout(() => {
+      const v = videoRef.current;
+      if (v && v.paused) return; // keep controls up while paused
+      setShowControls(false);
+    }, 6000);
   }, []);
 
   const togglePlay = () => {
@@ -495,7 +505,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     tap.timer = setTimeout(() => {
       setShowControls(v => {
         clearTimeout(controlsTimer.current);
-        if (!v) controlsTimer.current = setTimeout(() => setShowControls(false), 3000);
+        if (!v) controlsTimer.current = setTimeout(() => { const vv = videoRef.current; if (!(vv && vv.paused)) setShowControls(false); }, 6000);
         return !v;
       });
     }, 260);
@@ -547,7 +557,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
       style={{
         position: 'relative', width: '100%', background: '#000',
         aspectRatio: '16/9', maxHeight: '82vh', overflow: 'hidden',
-        ...(rot ? { position: 'fixed', top: 0, left: '100vw', width: '100vh', height: '100vw', aspectRatio: 'auto', maxHeight: 'none', transformOrigin: 'top left', transform: 'rotate(90deg)', zIndex: 9999 } : null),
+        ...(rot ? { position: 'fixed', top: 0, left: vp.w, width: vp.h, height: vp.w, aspectRatio: 'auto', maxHeight: 'none', transformOrigin: 'top left', transform: 'rotate(90deg)', zIndex: 9999 } : null),
         filter: `brightness(${brightness})`,
         userSelect: 'none', touchAction: 'none'
       }}
@@ -565,6 +575,13 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
         onContextMenu={e => e.preventDefault()}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
       />
+
+      {rot && (
+        <button aria-label="Exit full screen" onClick={(e) => { e.stopPropagation(); toggleFullscreen(); }} onTouchStart={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}
+          style={{ position: 'absolute', top: 10, right: 'max(env(safe-area-inset-bottom), 24px)', zIndex: 10, background: 'rgba(0,0,0,.55)', border: '1px solid rgba(255,255,255,.5)', color: '#fff', borderRadius: 18, padding: '7px 14px', fontSize: '.8rem', fontWeight: 700 }}>
+          ✕ Exit
+        </button>
+      )}
 
       {loading && !error && <PlayerLoader backdrop={backdrop} title={currentTime > 0 ? null : title} />}
 
@@ -609,14 +626,14 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
       )}
 
       <div style={{ position: 'absolute', inset: 0, zIndex: 4, opacity: showControls ? 1 : 0, transition: 'opacity .25s', pointerEvents: showControls ? 'all' : 'none', background: showControls ? 'linear-gradient(to top, rgba(0,0,0,.85) 0%, transparent 30%, transparent 70%, rgba(0,0,0,.6) 100%)' : 'none' }}>
-        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 0, left: rot ? 'max(env(safe-area-inset-top), 24px)' : 0, right: rot ? 'max(env(safe-area-inset-bottom), 24px)' : 0, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button onClick={(e) => { e.stopPropagation(); onBack?.(); }} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 4 }}>
+            <button onClick={(e) => { e.stopPropagation(); if (rot) { toggleFullscreen(); } else onBack?.(); }} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 4 }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.95rem', fontWeight: 700, color: '#fff' }}>{title}</span>
           </div>
-          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.8rem', fontWeight: 900, letterSpacing: '.1em', color: '#e50914', opacity: .85 }}>SHOWMINE</div>
+          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.8rem', fontWeight: 900, letterSpacing: '.1em', color: '#e50914', opacity: .85, display: rot ? 'none' : 'block' }}>SHOWMINE</div>
         </div>
 
         <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', display: 'flex', alignItems: 'center', gap: 40 }} onClick={e => e.stopPropagation()}>
@@ -634,7 +651,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
           </button>
         </div>
 
-        <div data-noseek style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '0 16px 14px' }} onClick={e => e.stopPropagation()}>
+        <div data-noseek style={{ position: 'absolute', bottom: rot ? 'max(env(safe-area-inset-left), 10px)' : 0, left: rot ? 'max(env(safe-area-inset-top), 24px)' : 0, right: rot ? 'max(env(safe-area-inset-bottom), 24px)' : 0, padding: '0 16px 14px' }} onClick={e => e.stopPropagation()}>
           <div style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
               <span style={{ fontSize: '.7rem', color: 'rgba(255,255,255,.8)', fontWeight: 600 }}>{formatTime(currentTime)}</span>
