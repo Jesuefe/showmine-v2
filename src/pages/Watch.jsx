@@ -169,14 +169,13 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
 
     if (streamType === 'hls') {
       const isCapacitor = !!(window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:' || window.Android);
-      const iosNativeHls = isIOSShell() || (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') && !!vid.canPlayType('application/vnd.apple.mpegurl'));
-      if (isCapacitor || iosNativeHls) {
-        // Android WebView and iPhone/iPad (Apple's player) support HLS natively; hls.js/MSE is unreliable in iPhone web views
+      if (isCapacitor) {
+        // Android WebView supports HLS natively
         vid.src = url;
         vid.load();
         vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
       } else if (Hls.isSupported()) {
-        const hls = new Hls({ startLevel: -1, capLevelToPlayerSize: true, maxBufferLength: 30 });
+        const hls = new Hls({ startLevel: -1, enableWorker: true, capLevelToPlayerSize: true, maxBufferLength: 30 });
         hls.loadSource(url);
         hls.attachMedia(vid);
         hls.on(Hls.Events.MANIFEST_PARSED, (e, data) => {
@@ -205,7 +204,13 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
           vid.play().catch(() => {});
         });
         hls.on(Hls.Events.ERROR, (e, d) => {
-          if (d.fatal) setError('Stream error. Please try again.');
+          if (d.fatal) {
+            // iPhone shell: same fallback as the old PHP site (Apple's native HLS), instead of an error
+            if (isIOSShell() && vid.canPlayType('application/vnd.apple.mpegurl')) {
+              try { hls.destroy(); } catch (e2) {}
+              hlsRef.current = null; vid.src = url; vid.load(); vid.play().catch(() => {});
+            } else setError('Stream error. Please try again.');
+          }
         });
         hlsRef.current = hls;
       } else {
