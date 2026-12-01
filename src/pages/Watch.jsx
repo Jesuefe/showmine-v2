@@ -169,8 +169,9 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
 
     if (streamType === 'hls') {
       const isCapacitor = !!(window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:' || window.Android);
-      if (isCapacitor) {
-        // Android WebView supports HLS natively
+      const iosNativeHls = isIOSShell() || (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') && !!vid.canPlayType('application/vnd.apple.mpegurl'));
+      if (isCapacitor || iosNativeHls) {
+        // Android WebView and iPhone/iPad (Apple's player) support HLS natively; hls.js/MSE is unreliable in iPhone web views
         vid.src = url;
         vid.load();
         vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
