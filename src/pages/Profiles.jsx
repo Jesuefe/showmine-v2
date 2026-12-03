@@ -106,7 +106,7 @@ export default function Profiles() {
         .pf-tile { transition: transform .18s ease; }
         .pf-tile:active { transform: scale(.94); }
       `}</style>
-      <img src="https://v2.showmine.ng/brand/logo.jpg" alt="" style={{ width: 44, height: 44, objectFit: 'contain', marginBottom: 18 }} />
+      <img src="/logo.png" alt="" style={{ width: 44, height: 44, objectFit: 'contain', marginBottom: 18 }} />
       <h1 style={{ ...H, fontSize: 'clamp(1.8rem, 6vw, 2.6rem)', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '.02em', margin: '0 0 30px', textAlign: 'center' }}>
         {manage ? 'Manage profiles' : 'Who’s watching?'}
       </h1>
