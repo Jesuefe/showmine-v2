@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import client from '../api/client';
 import { useI18n } from '../i18n/I18nContext';
 import LanguageSelector from '../components/LanguageSelector';
 
@@ -25,13 +26,12 @@ export default function Register() {
     if (form.password.length < 6) { setError('Password must be at least 6 characters'); return; }
     setLoading(true);
     try {
-      const res = await fetch('/api/v2/auth.php?action=register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ full_name: form.full_name, email: form.email, username: form.username, password: form.password })
+      // Use the shared API client (absolute base URL) — a relative fetch() points at the
+      // app's own local server inside the native Android app and always fails there.
+      const res = await client.post('/auth.php?action=register', {
+        full_name: form.full_name, email: form.email, username: form.username, password: form.password
       });
-      const data = await res.json();
+      const data = res.data;
       if (data.ok) {
         // Auto login
         const loginRes = await login(form.email, form.password);
@@ -40,8 +40,8 @@ export default function Register() {
       } else {
         setError(data.error || 'Registration failed');
       }
-    } catch {
-      setError('Network error. Please try again.');
+    } catch (err) {
+      setError(err?.response?.data?.error || 'Network error. Please try again.');
     } finally {
       setLoading(false);
     }
