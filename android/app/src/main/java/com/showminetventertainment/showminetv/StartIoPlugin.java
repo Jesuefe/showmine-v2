@@ -17,7 +17,8 @@ import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 @CapacitorPlugin(name = "StartIo")
 public class StartIoPlugin extends Plugin {
     private StartAppAd ad;
-    private boolean ready = false, loading = false, inited = false;
+    private boolean ready = false, loading = false, inited = false, testBuild = false;
+    private String lastError = "";
 
     @PluginMethod
     public void init(PluginCall call) {
@@ -27,7 +28,7 @@ public class StartIoPlugin extends Plugin {
             try {
                 if (!inited) {
                     // Test ads only in the ".test" build, never in the Play release.
-                    boolean test = act.getPackageName().endsWith(".test");
+                    boolean test = act.getPackageName().endsWith(".test"); testBuild = test;
                     StartAppSDK.setTestAdsEnabled(test);
                     StartAppSDK.init(act, call.getString("appId", "211528324"), false);
                     StartAppAd.disableSplash();
@@ -46,13 +47,13 @@ public class StartIoPlugin extends Plugin {
         ad = new StartAppAd(act);
         ad.loadAd(StartAppAd.AdMode.AUTOMATIC, new AdEventListener() {
             @Override public void onReceiveAd(Ad a) { loading = false; ready = true; }
-            @Override public void onFailedToReceiveAd(Ad a) { loading = false; ready = false; }
+            @Override public void onFailedToReceiveAd(Ad a) { loading = false; ready = false; try { lastError = String.valueOf(a.getErrorMessage()); } catch (Throwable t) { lastError = "unknown"; } }
         });
     }
 
     @PluginMethod
     public void isReady(PluginCall call) {
-        JSObject r = new JSObject(); r.put("ready", ready); call.resolve(r);
+        JSObject r = new JSObject(); r.put("ready", ready); r.put("error", lastError); r.put("test", testBuild); r.put("inited", inited); call.resolve(r);
         if (!ready) getActivity().runOnUiThread(this::loadAdNow);
     }
 

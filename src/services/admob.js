@@ -3,6 +3,14 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const StartIo = registerPlugin('StartIo');
 let startioOn = false;
+function debugToast(msg) {
+  try {
+    const d = document.createElement('div');
+    d.textContent = msg;
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:90px;z-index:99999;background:#222;color:#fff;padding:10px 14px;border-radius:10px;font:13px sans-serif;border:1px solid #e50914';
+    document.body.appendChild(d); setTimeout(() => d.remove(), 6000);
+  } catch (e) { /* ignore */ }
+}
 let blocked = false; // Kids profiles: no ads at all
 export function setAdsBlocked(v) { blocked = !!v; }
 
@@ -18,7 +26,7 @@ const MAX_RETRIES = 3;
 
 export async function initAdMob() {
   if (!NATIVE()) return;
-  try { const r = await StartIo.init({ appId: '211528324' }); startioOn = !!(r && r.ok); } catch (e) { startioOn = false; }
+  try { const r = await StartIo.init({ appId: '211528324' }); startioOn = !!(r && r.ok); } catch (e) { startioOn = false; debugToast('Start.io init failed: ' + (e && e.message)); }
   try {
     await AdMob.initialize({
       requestTrackingAuthorization: true,
@@ -50,6 +58,10 @@ export async function showInterstitial(callback) {
   if (!NATIVE() || blocked) { if (callback) callback(); return; }
   if (startioOn) {
     try {
+      // give Start.io a few seconds to load its ad
+      let st = null;
+      for (let i = 0; i < 8; i++) { st = await StartIo.isReady(); if (st && st.ready) break; await new Promise(r => setTimeout(r, 500)); }
+      if (st && st.test && !st.ready) debugToast('Start.io: no ad (' + (st.error || 'still loading') + ')');
       const r = await StartIo.show();
       if (r && r.shown) { if (callback) callback(); return; }
     } catch (e) { /* fall back to AdMob */ }
