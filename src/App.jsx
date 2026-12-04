@@ -20,6 +20,7 @@ import Browse from './pages/Browse';
 import Live from './pages/Live';
 import Search from './pages/Search';
 import Discover from './pages/Discover';
+import TvNav from './components/TvNav';
 import Profile from './pages/Profile';
 import Subscribe from './pages/Subscribe';
 import LaunchIntro from './components/LaunchIntro';
@@ -106,6 +107,7 @@ export default function App() {
     <>
       <BrowserRouter>
         <LaunchIntro />
+        <TvNav />
         <DeepLinkHandler />
         <OfflineGate />
         <I18nProvider>

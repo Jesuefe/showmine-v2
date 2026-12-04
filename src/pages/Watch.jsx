@@ -441,6 +441,35 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     togglePlayNow();
   };
 
+  // TV remote / keyboard: play-pause, seek, show controls (spatial focus takes over once controls are up)
+  const tvApi = useRef({});
+  tvApi.current = { togglePlayNow, seek, showControlsTemp };
+  useEffect(() => {
+    const h = (e) => {
+      if (document.querySelector('[data-tv-ad]')) return false;      // an ad is playing: don't touch the film behind it
+      const v = videoRef.current; if (!v) return false;
+      const a = tvApi.current, k = e.key, shown = ctrlRef.current;
+      if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause') { a.togglePlayNow(); return true; }
+      if (k === 'MediaFastForward') { a.seek(30); return true; }
+      if (k === 'MediaRewind') { a.seek(-30); return true; }
+      if (!shown) {
+        if (k === 'ArrowLeft') { a.seek(-10); return true; }
+        if (k === 'ArrowRight') { a.seek(10); return true; }
+        if (k === 'Enter' || k === ' ') { a.togglePlayNow(); return true; }
+        if (k === 'ArrowUp' || k === 'ArrowDown') { a.showControlsTemp(); return true; }
+        return false;
+      }
+      a.showControlsTemp();       // keep the controls up while navigating them
+      return false;
+    };
+    window.__tvPlayer = {
+      handle: h,
+      seek: (n) => tvApi.current.seek(n),
+      back: () => { if (ctrlRef.current && videoRef.current && !videoRef.current.paused) { ctrlRef.current = false; setShowControls(false); return true; } return false; },
+    };
+    return () => { if (window.__tvPlayer?.handle === h) delete window.__tvPlayer; };
+  }, []);
+
   const seek = (secs) => {
     const vid = videoRef.current;
     if (!vid) return;
@@ -651,7 +680,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
           <button onClick={() => seek(-10)} style={{ background: 'rgba(0,0,0,.3)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '50%', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><path d="M12.5 3C7.81 3 4 6.81 4 11.5S7.81 20 12.5 20c4.69 0 8.5-3.81 8.5-8.5 0-.34-.02-.68-.06-1.01l1.77-1.77C23.19 9.9 23.5 10.68 23.5 11.5 23.5 17.3 18.8 22 13 22S2.5 17.3 2.5 11.5 7.2 1 13 1c2.4 0 4.6.85 6.33 2.26L17.5 5.09A8.46 8.46 0 0012.5 3z"/><text x="7" y="15" fill="white" fontSize="6" fontWeight="bold">10</text></svg>
           </button>
-          <button onClick={togglePlayNow} style={{ background: 'rgba(229,9,20,.9)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '50%', width: 64, height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 20px rgba(229,9,20,.5)' }}>
+          <button data-tv-autofocus onClick={togglePlayNow} style={{ background: 'rgba(229,9,20,.9)', border: 'none', color: '#fff', cursor: 'pointer', borderRadius: '50%', width: 64, height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 20px rgba(229,9,20,.5)' }}>
             {playing
               ? <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
               : <svg width="26" height="26" viewBox="0 0 24 24" fill="white"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -668,7 +697,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
               <span style={{ fontSize: '.7rem', color: 'rgba(255,255,255,.8)', fontWeight: 600 }}>{formatTime(currentTime)}</span>
               <span style={{ fontSize: '.7rem', color: 'rgba(255,255,255,.4)', fontWeight: 600 }}>{formatTime(duration)}</span>
             </div>
-            <div style={{ height: 4, background: 'rgba(255,255,255,.2)', borderRadius: 2, cursor: 'pointer', position: 'relative' }}
+            <div data-tv-seek style={{ height: 4, background: 'rgba(255,255,255,.2)', borderRadius: 2, cursor: 'pointer', position: 'relative' }}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const pct = rot ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width;
@@ -818,7 +847,7 @@ function AdPlayer({ ad, onFinish, movieId }) {
   const canSkip = elapsedS >= SKIP_AT;
 
   return (
-    <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '82vh', background: '#000' }}>
+    <div data-tv-ad data-tv-modal style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '82vh', background: '#000' }}>
       <video ref={videoRef} playsInline poster={BLANK_POSTER}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
         onContextMenu={e => e.preventDefault()}
@@ -831,7 +860,7 @@ function AdPlayer({ ad, onFinish, movieId }) {
         <div style={{ height: '100%', background: '#e50914', width: `${Math.min(100, (elapsedS / total) * 100)}%`, transition: 'width .5s linear' }} />
       </div>
       {canSkip ? (
-        <button onClick={() => finish('skip')} style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 11, background: 'rgba(0,0,0,.8)', border: '1px solid rgba(255,255,255,.3)', color: '#fff', padding: '8px 16px', borderRadius: 6, fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.85rem', fontWeight: 800, letterSpacing: '.04em', cursor: 'pointer' }}>Skip Ad &rsaquo;</button>
+        <button data-tv-autofocus onClick={() => finish('skip')} style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 11, background: 'rgba(0,0,0,.8)', border: '1px solid rgba(255,255,255,.3)', color: '#fff', padding: '8px 16px', borderRadius: 6, fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.85rem', fontWeight: 800, letterSpacing: '.04em', cursor: 'pointer' }}>Skip Ad &rsaquo;</button>
       ) : (
         <div style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 11, background: 'rgba(0,0,0,.7)', border: '1px solid rgba(255,255,255,.2)', color: 'rgba(255,255,255,.6)', padding: '8px 16px', borderRadius: 6, fontSize: '.82rem' }}>Skip in {Math.max(0, Math.ceil(SKIP_AT - elapsedS))}s</div>
       )}
