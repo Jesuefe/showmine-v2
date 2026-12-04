@@ -1,5 +1,10 @@
-﻿import { AdMob, InterstitialAdPluginEvents } from '@capacitor-community/admob';
-import { Capacitor } from '@capacitor/core';
+import { AdMob, InterstitialAdPluginEvents } from '@capacitor-community/admob';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const StartIo = registerPlugin('StartIo');
+let startioOn = false;
+let blocked = false; // Kids profiles: no ads at all
+export function setAdsBlocked(v) { blocked = !!v; }
 
 // AdMob only works inside a real Capacitor app (Android). The old iPhone shell is a plain web view: never wait on an ad there.
 const NATIVE = () => { try { return Capacitor.isNativePlatform(); } catch (e) { return false; } };
@@ -13,6 +18,7 @@ const MAX_RETRIES = 3;
 
 export async function initAdMob() {
   if (!NATIVE()) return;
+  try { const r = await StartIo.init({ appId: '211528324' }); startioOn = !!(r && r.ok); } catch (e) { startioOn = false; }
   try {
     await AdMob.initialize({
       requestTrackingAuthorization: true,
@@ -41,7 +47,13 @@ export async function prepareInterstitial() {
 }
 
 export async function showInterstitial(callback) {
-  if (!NATIVE()) { if (callback) callback(); return; }
+  if (!NATIVE() || blocked) { if (callback) callback(); return; }
+  if (startioOn) {
+    try {
+      const r = await StartIo.show();
+      if (r && r.shown) { if (callback) callback(); return; }
+    } catch (e) { /* fall back to AdMob */ }
+  }
   if (!initialized || !interstitialReady) {
     // Try to prepare and wait briefly
     await prepareInterstitial();
@@ -70,5 +82,5 @@ export async function showInterstitial(callback) {
 }
 
 export function isAdMobAvailable() {
-  return NATIVE() && initialized;
+  return NATIVE() && !blocked && (initialized || startioOn);
 }

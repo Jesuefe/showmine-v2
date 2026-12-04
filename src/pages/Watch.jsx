@@ -1,6 +1,6 @@
 import { isIOSShell } from '../utils/platform';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { showInterstitial, isAdMobAvailable } from '../services/admob';
+import { showInterstitial, isAdMobAvailable, setAdsBlocked } from '../services/admob';
 import { useParams, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import Hls from 'hls.js';
@@ -834,6 +834,7 @@ export default function Watch() {
   );
   const navigate = useNavigate();
   const { active: kidsMode } = useKids();
+  useEffect(() => { setAdsBlocked(kidsMode); return () => setAdsBlocked(false); }, [kidsMode]);
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);

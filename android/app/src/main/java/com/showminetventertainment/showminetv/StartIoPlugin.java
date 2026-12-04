@@ -1,0 +1,80 @@
+package com.showminetventertainment.showminetv;
+
+import android.app.Activity;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.startapp.sdk.adsbase.Ad;
+import com.startapp.sdk.adsbase.StartAppAd;
+import com.startapp.sdk.adsbase.StartAppSDK;
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener;
+import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
+
+/** Start.io interstitial ads. The web app decides when to ask for one (never in Kids mode). */
+@CapacitorPlugin(name = "StartIo")
+public class StartIoPlugin extends Plugin {
+    private StartAppAd ad;
+    private boolean ready = false, loading = false, inited = false;
+
+    @PluginMethod
+    public void init(PluginCall call) {
+        final Activity act = getActivity();
+        if (act == null) { call.resolve(); return; }
+        act.runOnUiThread(() -> {
+            try {
+                if (!inited) {
+                    // Test ads only in the ".test" build, never in the Play release.
+                    boolean test = act.getPackageName().endsWith(".test");
+                    StartAppSDK.setTestAdsEnabled(test);
+                    StartAppSDK.init(act, call.getString("appId", "211528324"), false);
+                    StartAppAd.disableSplash();
+                    inited = true;
+                }
+                load();
+            } catch (Throwable t) { /* ads must never crash the app */ }
+            JSObject r = new JSObject(); r.put("ok", inited); call.resolve(r);
+        });
+    }
+
+    private void load() {
+        final Activity act = getActivity();
+        if (act == null || !inited || loading || ready) return;
+        loading = true;
+        ad = new StartAppAd(act);
+        ad.loadAd(StartAppAd.AdMode.AUTOMATIC, new AdEventListener() {
+            @Override public void onReceiveAd(Ad a) { loading = false; ready = true; }
+            @Override public void onFailedToReceiveAd(Ad a) { loading = false; ready = false; }
+        });
+    }
+
+    @PluginMethod
+    public void isReady(PluginCall call) {
+        JSObject r = new JSObject(); r.put("ready", ready); call.resolve(r);
+        if (!ready) getActivity().runOnUiThread(this::load);
+    }
+
+    /** Resolves {shown:true} once the ad is closed, {shown:false} if none could be shown. */
+    @PluginMethod
+    public void show(PluginCall call) {
+        final Activity act = getActivity();
+        if (act == null || !inited || !ready || ad == null) {
+            JSObject r = new JSObject(); r.put("shown", false); call.resolve(r);
+            if (act != null) act.runOnUiThread(this::load);
+            return;
+        }
+        act.runOnUiThread(() -> {
+            try {
+                ready = false;
+                ad.showAd(new AdDisplayListener() {
+                    @Override public void adHidden(Ad a) { JSObject r = new JSObject(); r.put("shown", true); call.resolve(r); load(); }
+                    @Override public void adDisplayed(Ad a) { }
+                    @Override public void adClicked(Ad a) { }
+                    @Override public void adNotDisplayed(Ad a) { JSObject r = new JSObject(); r.put("shown", false); call.resolve(r); load(); }
+                });
+            } catch (Throwable t) { JSObject r = new JSObject(); r.put("shown", false); call.resolve(r); }
+        });
+    }
+}
