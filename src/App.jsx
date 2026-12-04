@@ -33,6 +33,7 @@ import Terms from './pages/Terms';
 import Kids from './pages/Kids';
 import DataUsage from './pages/DataUsage';
 import Sessions from './pages/Sessions';
+import Advertise from './pages/Advertise';
 import KidsSetup from './pages/KidsSetup';
 import ParentZone from './kids/ParentZone';
 import FreeCinema from './pages/FreeCinema';
@@ -133,6 +134,7 @@ export default function App() {
               <Route path="/scan-login"       element={<ScanLogin />} />
               <Route path="/continue"         element={<Continue />} />
               <Route path="/sessions"         element={<PL><Sessions /></PL>} />
+              <Route path="/advertise"        element={<PL><Advertise /></PL>} />
               <Route path="/data-usage"       element={<PL><DataUsage /></PL>} />
               <Route path="/kids"             element={<PL><Kids /></PL>} />
               <Route path="/kids-setup"       element={<PL><KidsSetup /></PL>} />
