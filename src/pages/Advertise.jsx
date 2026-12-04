@@ -115,7 +115,7 @@ function NewAd({ cfg, onCreated, setErr }) {
     v.preload = 'metadata';
     v.onloadedmetadata = () => {
       URL.revokeObjectURL(v.src);
-      if (v.duration > 16) { setErr('Ads are 15 seconds. Your video is ' + Math.round(v.duration) + 's, please trim it to 15s or less.'); return; }
+      if (v.duration > 61) { setErr('Ads can be up to 1 minute. Your video is ' + Math.round(v.duration) + 's, please trim it.'); return; }
       setErr(''); setFile(f);
     };
     v.onerror = () => setErr('That file could not be read as a video.');
@@ -161,7 +161,7 @@ function NewAd({ cfg, onCreated, setErr }) {
     <div>
       <div style={card}>
         <input ref={inp} type="file" accept="video/*" style={{ display: 'none' }} onChange={e => pick(e.target.files?.[0])} />
-        <Button variant="ghost" onClick={() => inp.current?.click()} disabled={busy}>{file ? `✓ ${file.name}` : 'Choose ad video (15 seconds)'}</Button>
+        <Button variant="ghost" onClick={() => inp.current?.click()} disabled={busy}>{file ? `✓ ${file.name}` : 'Choose ad video (up to 1 min)'}</Button>
         <div style={{ height: 14 }} />
         <Field label="Ad title" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Summer sale" />
         <Field label="Link when viewers tap your ad (optional)" value={link} onChange={e => setLink(e.target.value)} placeholder="https://yourwebsite.com" />
@@ -189,7 +189,7 @@ function NewAd({ cfg, onCreated, setErr }) {
         <div style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
           {['NGN', 'USD'].map(c => <button key={c} type="button" style={chip(cur === c)} onClick={() => setCur(c)}>{c === 'NGN' ? '₦ Naira' : '$ Dollar'}</button>)}
         </div>
-        <p style={{ fontSize: '.76rem', color: 'rgba(255,255,255,.45)', margin: 0, lineHeight: 1.5 }}>Every ad plays for 15 seconds before a movie and can't be skipped. Upload a video of 15 seconds or less.</p>
+        <p style={{ fontSize: '.76rem', color: 'rgba(255,255,255,.45)', margin: 0, lineHeight: 1.5 }}>Your ad plays before a movie and can be up to 1 minute long. Viewers can skip after 15 seconds.</p>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12 }}>
           <span style={{ color: 'rgba(255,255,255,.6)', fontSize: '.85rem' }}>Total</span>
           <span style={{ ...heading, fontSize: '1.7rem' }}>{money(total, cur)}</span>

@@ -746,10 +746,13 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
 // AD PLAYER
 // 
 function AdPlayer({ ad, onFinish, movieId }) {
-  const AD_SECS = 15; // every ad is 15 seconds and cannot be skipped
+  const MAX_SECS = 60;   // ads can be up to 1 minute
+  const SKIP_AT = 15;    // and can be skipped after 15 seconds
   const videoRef = useRef(null);
-  const [timeLeft, setTimeLeft] = useState(AD_SECS);
+  const [timeLeft, setTimeLeft] = useState(MAX_SECS);
   const st = useRef({ started: false, done: false, sent: {}, tracked: false });
+  const [elapsedS, setElapsedS] = useState(0);
+  const [total, setTotal] = useState(MAX_SECS);
   const fire = (urls) => { (urls || []).forEach(u => { try { fetch(u, { mode: 'no-cors', keepalive: true }).catch(() => {}); } catch (e) { /* ignore */ } }); };
   const ev = (name) => { if (ad.source === 'vast' && !st.current.sent[name]) { st.current.sent[name] = true; fire(ad.tracking && ad.tracking[name]); } };
 
@@ -765,6 +768,7 @@ function AdPlayer({ ad, onFinish, movieId }) {
   const finish = (ok) => {
     if (st.current.done) return;
     st.current.done = true;
+    if (ok === 'skip') { ev('skip'); trackHouse(false); onFinish(true); return; }
     if (ok) { ev('complete'); trackHouse(true); }
     onFinish(ok);
   };
@@ -786,12 +790,13 @@ function AdPlayer({ ad, onFinish, movieId }) {
       if (ad.source === 'vast') { fire(ad.impressions); ev('start'); ev('creativeView'); }
     };
     const onTime = () => {
-      const len = Math.min(AD_SECS, vid.duration || AD_SECS);
-      setTimeLeft(Math.max(0, Math.ceil(AD_SECS - vid.currentTime)));
+      const len = Math.min(MAX_SECS, vid.duration || MAX_SECS);
+      setTotal(len); setElapsedS(vid.currentTime);
+      setTimeLeft(Math.max(0, Math.ceil(len - vid.currentTime)));
       const f = vid.currentTime / len;
       if (f >= 0.25) ev('firstQuartile'); if (f >= 0.5) ev('midpoint'); if (f >= 0.75) ev('thirdQuartile');
       if (f >= 0.8) trackHouse(true);
-      if (vid.currentTime >= AD_SECS) finish(true);
+      if (vid.currentTime >= len - 0.2 || vid.currentTime >= MAX_SECS) finish(true);
     };
     const onEnd = () => finish(true);
     const onErr = () => finish(false);
@@ -810,7 +815,7 @@ function AdPlayer({ ad, onFinish, movieId }) {
   }, []);
 
   const onClick = () => { if (ad.source === 'vast') fire(ad.click_tracking); };
-  const elapsed = AD_SECS - timeLeft;
+  const canSkip = elapsedS >= SKIP_AT;
 
   return (
     <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '82vh', background: '#000' }}>
@@ -820,12 +825,17 @@ function AdPlayer({ ad, onFinish, movieId }) {
       />
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, background: 'rgba(0,0,0,.7)', padding: '8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 10 }}>
         <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.65rem', fontWeight: 800, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,.5)' }}>Advertisement</span>
-        <span style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.55)', fontWeight: 600 }}>Your video starts in {timeLeft}s</span>
+        <span style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.55)', fontWeight: 600 }}>{timeLeft}s</span>
       </div>
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, background: 'rgba(255,255,255,.15)', zIndex: 10 }}>
-        <div style={{ height: '100%', background: '#e50914', width: `${(elapsed / AD_SECS) * 100}%`, transition: 'width .5s linear' }} />
+        <div style={{ height: '100%', background: '#e50914', width: `${Math.min(100, (elapsedS / total) * 100)}%`, transition: 'width .5s linear' }} />
       </div>
-      {ad.click_url && <a href={ad.click_url} onClick={onClick} target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', inset: '40px 0 40px 0', zIndex: 5, display: 'block' }} />}
+      {canSkip ? (
+        <button onClick={() => finish('skip')} style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 11, background: 'rgba(0,0,0,.8)', border: '1px solid rgba(255,255,255,.3)', color: '#fff', padding: '8px 16px', borderRadius: 6, fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.85rem', fontWeight: 800, letterSpacing: '.04em', cursor: 'pointer' }}>Skip Ad &rsaquo;</button>
+      ) : (
+        <div style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 11, background: 'rgba(0,0,0,.7)', border: '1px solid rgba(255,255,255,.2)', color: 'rgba(255,255,255,.6)', padding: '8px 16px', borderRadius: 6, fontSize: '.82rem' }}>Skip in {Math.max(0, Math.ceil(SKIP_AT - elapsedS))}s</div>
+      )}
+      {ad.click_url && <a href={ad.click_url} onClick={onClick} target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', inset: '40px 120px 90px 0', zIndex: 5, display: 'block' }} />}
     </div>
   );
 }

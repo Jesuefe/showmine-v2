@@ -33,7 +33,7 @@ export async function runAdBreak(kind, playVideo) {
       } else if (n.type === 'vast') {
         const r = await withTimeout(client.get('/vast.php', { params: { network: n.id }, timeout: n.timeout_ms || 5000 }), (n.timeout_ms || 5000) + 500);
         const ad = r && r.data && r.data.ad;
-        if (ad) shown = await playVideo({ ...ad, source: 'vast', max_length: 15, skippable: false });
+        if (ad) shown = await playVideo({ ...ad, source: 'vast', max_length: 60, skippable: true });
       } else if (n.type === 'startio') {
         if (nativeStartIoAvailable()) shown = await tryStartIo();
       } else if (n.type === 'admob') {
