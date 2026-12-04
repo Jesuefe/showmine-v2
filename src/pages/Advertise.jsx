@@ -71,11 +71,8 @@ export default function Advertise() {
                     <span style={{ fontSize: '.7rem', fontWeight: 700, color: col, border: `1px solid ${col}`, borderRadius: 20, padding: '3px 9px', whiteSpace: 'nowrap' }}>{label}</span>
                   </div>
                   <div style={{ color: 'rgba(255,255,255,.55)', fontSize: '.8rem', margin: '6px 0 10px' }}>
-                    {a.target_regions} · {Number(a.views_delivered).toLocaleString()} / {Number(a.target_views).toLocaleString()} views · {money(a.total_budget, a.currency)}
+                    {a.target_regions} · {Number(a.views_delivered).toLocaleString()} views · {money(a.total_budget, a.currency)}{a.expires_at && ['active','completed'].includes(a.status) ? ' · ends ' + String(a.expires_at).slice(0,10) : ''}
                   </div>
-                  {['active', 'approved', 'completed'].includes(a.status) && (
-                    <div style={{ height: 6, background: 'rgba(255,255,255,.1)', borderRadius: 6, overflow: 'hidden' }}><div style={{ width: pct + '%', height: '100%', background: '#e50914' }} /></div>
-                  )}
                   {a.status === 'pending' && <p style={{ fontSize: '.78rem', color: 'rgba(255,255,255,.55)', margin: 0 }}>Payment confirmed. We're reviewing your ad and it will go live once approved.</p>}
                   {a.status === 'rejected' && a.admin_note && <p style={{ fontSize: '.78rem', color: '#f87171', margin: 0 }}>{a.admin_note}</p>}
                   {a.status === 'unpaid' && (
@@ -101,19 +98,16 @@ function NewAd({ cfg, onCreated, setErr }) {
   const [title, setTitle] = useState('');
   const [link, setLink] = useState('');
   const [sel, setSel] = useState(['NG']);
-  const [views, setViews] = useState(10000);
   const [cur, setCur] = useState('NGN');
-  const [tier, setTier] = useState(30);
-  const [skip, setSkip] = useState(true);
+  const [pkg, setPkg] = useState('weekly');
   const [pct, setPct] = useState(0);
   const [busy, setBusy] = useState(false);
   const inp = useRef();
 
   const countries = cfg?.countries || [];
-  const chosen = countries.filter(c => sel.includes(c.code));
-  const base = chosen.length ? chosen.reduce((s, c) => s + (cur === 'NGN' ? c.cpv_ngn : c.cpv_usd), 0) / chosen.length : 0;
-  const cpv = base * (tier === 60 ? 1.5 : tier === 90 ? 2 : 1) * (skip ? 1 : 1.3);
-  const total = cpv * (Number(views) || 0);
+  const packages = cfg?.packages || [];
+  const sel_pkg = packages.find(p => p.id === pkg);
+  const total = sel_pkg ? (cur === 'NGN' ? sel_pkg.ngn : sel_pkg.usd) : 0;
 
   const pick = (f) => {
     if (!f) return;
@@ -121,7 +115,7 @@ function NewAd({ cfg, onCreated, setErr }) {
     v.preload = 'metadata';
     v.onloadedmetadata = () => {
       URL.revokeObjectURL(v.src);
-      if (v.duration > 122) { setErr('Ad video must be 2 minutes or less.'); return; }
+      if (v.duration > 16) { setErr('Ads are 15 seconds. Your video is ' + Math.round(v.duration) + 's, please trim it to 15s or less.'); return; }
       setErr(''); setFile(f);
     };
     v.onerror = () => setErr('That file could not be read as a video.');
@@ -133,7 +127,7 @@ function NewAd({ cfg, onCreated, setErr }) {
     if (!file) return setErr('Choose your ad video first.');
     if (!title.trim()) return setErr('Give your ad a title.');
     if (!sel.length) return setErr('Choose at least one country.');
-    if (Number(views) < 100) return setErr('Minimum 100 views.');
+    if (!sel_pkg) return setErr('Choose a package.');
     setBusy(true); setPct(0);
     try {
       const s = (await client.post('/advertise.php?action=slot', { title })).data;
@@ -151,7 +145,7 @@ function NewAd({ cfg, onCreated, setErr }) {
         up.start();
       });
       const r = (await client.post('/advertise.php?action=create', {
-        guid: s.guid, title, click_url: link, countries: sel, target_views: Number(views), currency: cur, duration_tier: tier, skippable: skip,
+        guid: s.guid, title, click_url: link, countries: sel, currency: cur, package: pkg,
       })).data;
       if (!r.ok) throw new Error(r.error);
       onCreated(r.ad_id);
@@ -167,7 +161,7 @@ function NewAd({ cfg, onCreated, setErr }) {
     <div>
       <div style={card}>
         <input ref={inp} type="file" accept="video/*" style={{ display: 'none' }} onChange={e => pick(e.target.files?.[0])} />
-        <Button variant="ghost" onClick={() => inp.current?.click()} disabled={busy}>{file ? `✓ ${file.name}` : 'Choose ad video (max 2 min)'}</Button>
+        <Button variant="ghost" onClick={() => inp.current?.click()} disabled={busy}>{file ? `✓ ${file.name}` : 'Choose ad video (15 seconds)'}</Button>
         <div style={{ height: 14 }} />
         <Field label="Ad title" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Summer sale" />
         <Field label="Link when viewers tap your ad (optional)" value={link} onChange={e => setLink(e.target.value)} placeholder="https://yourwebsite.com" />
@@ -182,13 +176,21 @@ function NewAd({ cfg, onCreated, setErr }) {
         </div>
       </div>
       <div style={card}>
-        <Field label="Number of views" type="number" min="100" step="100" value={views} onChange={e => setViews(e.target.value)} />
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          {['NGN', 'USD'].map(c => <button key={c} type="button" style={chip(cur === c)} onClick={() => setCur(c)}>{c === 'NGN' ? '₦ Naira' : '$ Dollar'}</button>)}
-          {[30, 60, 90].map(t => <button key={t} type="button" style={chip(tier === t)} onClick={() => setTier(t)}>{t}s</button>)}
-          <button type="button" style={chip(skip)} onClick={() => setSkip(!skip)}>{skip ? 'Skippable' : 'Not skippable (+30%)'}</button>
+        <div style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.5)', fontWeight: 600, marginBottom: 8 }}>HOW LONG IT RUNS</div>
+        <div style={{ display: 'grid', gap: 8 }}>
+          {packages.map(p => (
+            <button key={p.id} type="button" onClick={() => setPkg(p.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
+              border: '1px solid ' + (pkg === p.id ? '#e50914' : 'rgba(255,255,255,.12)'), background: pkg === p.id ? 'rgba(229,9,20,.12)' : 'transparent', color: '#fff' }}>
+              <span><b>{p.name}</b><br /><span style={{ fontSize: '.78rem', color: 'rgba(255,255,255,.5)' }}>Runs for {p.days} day{p.days > 1 ? 's' : ''} after approval</span></span>
+              <span style={{ ...heading, fontSize: '1.3rem' }}>{money(cur === 'NGN' ? p.ngn : p.usd, cur)}</span>
+            </button>
+          ))}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <div style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
+          {['NGN', 'USD'].map(c => <button key={c} type="button" style={chip(cur === c)} onClick={() => setCur(c)}>{c === 'NGN' ? '₦ Naira' : '$ Dollar'}</button>)}
+        </div>
+        <p style={{ fontSize: '.76rem', color: 'rgba(255,255,255,.45)', margin: 0, lineHeight: 1.5 }}>Every ad plays for 15 seconds before a movie and can't be skipped. Upload a video of 15 seconds or less.</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12 }}>
           <span style={{ color: 'rgba(255,255,255,.6)', fontSize: '.85rem' }}>Total</span>
           <span style={{ ...heading, fontSize: '1.7rem' }}>{money(total, cur)}</span>
         </div>

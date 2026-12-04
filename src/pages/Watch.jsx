@@ -1,6 +1,7 @@
 import { isIOSShell } from '../utils/platform';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { showInterstitial, isAdMobAvailable, setAdsBlocked, adsAllowed } from '../services/admob';
+import { setAdsBlocked } from '../services/admob';
+import { runAdBreak } from '../services/adNetworks';
 import { useParams, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import Hls from 'hls.js';
@@ -274,14 +275,17 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
         dataTrackRef.current.lastSentBytes = dataTrackRef.current.bytesEstimate;
       }
       const playedSeconds = dataTrackRef.current.bytesEstimate / (0.2 * 1024 * 1024) * 5;
-      if (isAdMobAvailable() && adsAllowed('midroll') && playedSeconds - dataTrackRef.current.lastMidroll >= 1200) {
+      if (playedSeconds - dataTrackRef.current.lastMidroll >= 1200 && !adBreakRef.current) {
         dataTrackRef.current.lastMidroll = playedSeconds;
+        adBreakRef.current = true;
         const vid2 = videoRef.current;
-        if (vid2) vid2.pause();
-        showInterstitial(() => {
+        const wasPlaying = vid2 && !vid2.paused;
+        runAdBreak('midroll', playVideoRef.current).then((shown) => {
+          adBreakRef.current = false;
           const vid3 = videoRef.current;
-          if (vid3) vid3.play().catch(() => {});
-        }, 'midroll');
+          if (shown && vid3 && wasPlaying) vid3.play().catch(() => {});
+        });
+        if (vid2) vid2.pause();
       }
     }, 5000);
     return () => {
@@ -742,55 +746,71 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
 // AD PLAYER
 // 
 function AdPlayer({ ad, onFinish, movieId }) {
+  const AD_SECS = 15; // every ad is 15 seconds and cannot be skipped
   const videoRef = useRef(null);
-  const [timeLeft, setTimeLeft] = useState(ad.max_length || 30);
-  const [canSkip, setCanSkip] = useState(false);
-  const [tracked, setTracked] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(AD_SECS);
+  const st = useRef({ started: false, done: false, sent: {}, tracked: false });
+  const fire = (urls) => { (urls || []).forEach(u => { try { fetch(u, { mode: 'no-cors', keepalive: true }).catch(() => {}); } catch (e) { /* ignore */ } }); };
+  const ev = (name) => { if (ad.source === 'vast' && !st.current.sent[name]) { st.current.sent[name] = true; fire(ad.tracking && ad.tracking[name]); } };
 
-  useEffect(() => {
-    const vid = videoRef.current;
-    if (!vid || !ad.video_url) { onFinish(); return; }
-    vid.src = ad.video_url;
-    vid.load();
-    vid.play().catch(() => { vid.muted = true; vid.play().catch(() => onFinish()); });
-    const maxLen = ad.max_length || 30;
-    const skipAt = ad.skip_after || 10;
-
-    const onTime = () => {
-      const remaining = Math.max(0, Math.ceil(maxLen - vid.currentTime));
-      setTimeLeft(remaining);
-      if (vid.currentTime >= skipAt) setCanSkip(true);
-      if (!tracked && vid.currentTime / maxLen >= 0.8) {
-        setTracked(true);
-        trackAd(true);
-      }
-      if (vid.currentTime >= maxLen) finishAd();
-    };
-
-    const finishAd = () => { if (!tracked) trackAd(false); onFinish(); };
-    vid.addEventListener('timeupdate', onTime);
-    vid.addEventListener('ended', finishAd);
-    vid.addEventListener('error', onFinish);
-    return () => {
-      vid.removeEventListener('timeupdate', onTime);
-      vid.removeEventListener('ended', finishAd);
-      vid.removeEventListener('error', onFinish);
-    };
-  }, []);
-
-  const trackAd = (completed) => {
+  const trackHouse = (completed) => {
+    if (ad.source !== 'house' || st.current.tracked) return;
+    st.current.tracked = true;
     const vid = videoRef.current;
     fetch(`${API_BASE}/ads.php?action=track`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
       body: JSON.stringify({ ad_id: ad.id, movie_id: movieId, secs: Math.floor(vid?.currentTime || 0), completed })
     }).catch(() => {});
   };
+  const finish = (ok) => {
+    if (st.current.done) return;
+    st.current.done = true;
+    if (ok) { ev('complete'); trackHouse(true); }
+    onFinish(ok);
+  };
 
-  const finishAd = () => { trackAd(false); onFinish(); };
-  const maxLen = ad.max_length || 30;
-  const skipAt = ad.skip_after || 10;
-  const elapsed = maxLen - timeLeft;
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !ad.video_url) { finish(false); return; }
+    let hls = null;
+    if (/\.m3u8(\?|$)/.test(ad.video_url) && Hls.isSupported()) {
+      hls = new Hls({ startLevel: -1, capLevelToPlayerSize: true });
+      hls.loadSource(ad.video_url); hls.attachMedia(vid);
+    } else { vid.src = ad.video_url; vid.load(); }
+    const startTimer = setTimeout(() => { if (!st.current.started) finish(false); }, 8000); // never leave the viewer stuck on a dead ad
+    vid.play().catch(() => { vid.muted = true; vid.play().catch(() => finish(false)); });
+
+    const onPlaying = () => {
+      if (st.current.started) return;
+      st.current.started = true; clearTimeout(startTimer);
+      if (ad.source === 'vast') { fire(ad.impressions); ev('start'); ev('creativeView'); }
+    };
+    const onTime = () => {
+      const len = Math.min(AD_SECS, vid.duration || AD_SECS);
+      setTimeLeft(Math.max(0, Math.ceil(AD_SECS - vid.currentTime)));
+      const f = vid.currentTime / len;
+      if (f >= 0.25) ev('firstQuartile'); if (f >= 0.5) ev('midpoint'); if (f >= 0.75) ev('thirdQuartile');
+      if (f >= 0.8) trackHouse(true);
+      if (vid.currentTime >= AD_SECS) finish(true);
+    };
+    const onEnd = () => finish(true);
+    const onErr = () => finish(false);
+    vid.addEventListener('playing', onPlaying);
+    vid.addEventListener('timeupdate', onTime);
+    vid.addEventListener('ended', onEnd);
+    vid.addEventListener('error', onErr);
+    return () => {
+      clearTimeout(startTimer);
+      vid.removeEventListener('playing', onPlaying);
+      vid.removeEventListener('timeupdate', onTime);
+      vid.removeEventListener('ended', onEnd);
+      vid.removeEventListener('error', onErr);
+      if (hls) hls.destroy();
+    };
+  }, []);
+
+  const onClick = () => { if (ad.source === 'vast') fire(ad.click_tracking); };
+  const elapsed = AD_SECS - timeLeft;
 
   return (
     <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '82vh', background: '#000' }}>
@@ -800,17 +820,12 @@ function AdPlayer({ ad, onFinish, movieId }) {
       />
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, background: 'rgba(0,0,0,.7)', padding: '8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 10 }}>
         <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.65rem', fontWeight: 800, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,.5)' }}>Advertisement</span>
-        <span style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.4)', fontWeight: 600 }}>{timeLeft}s</span>
+        <span style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.55)', fontWeight: 600 }}>Your video starts in {timeLeft}s</span>
       </div>
       <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, background: 'rgba(255,255,255,.15)', zIndex: 10 }}>
-        <div style={{ height: '100%', background: '#e50914', width: `${(elapsed / maxLen) * 100}%`, transition: 'width .5s linear' }} />
+        <div style={{ height: '100%', background: '#e50914', width: `${(elapsed / AD_SECS) * 100}%`, transition: 'width .5s linear' }} />
       </div>
-      {canSkip && ad.skippable ? (
-        <button onClick={finishAd} style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 10, background: 'rgba(0,0,0,.8)', border: '1px solid rgba(255,255,255,.3)', color: '#fff', padding: '8px 16px', borderRadius: 6, fontFamily: "'Barlow Condensed', sans-serif", fontSize: '.85rem', fontWeight: 800, letterSpacing: '.04em', cursor: 'pointer' }}>Skip Ad &rsaquo;</button>
-      ) : ad.skippable ? (
-        <div style={{ position: 'absolute', bottom: 50, right: 16, zIndex: 10, background: 'rgba(0,0,0,.7)', border: '1px solid rgba(255,255,255,.2)', color: 'rgba(255,255,255,.6)', padding: '8px 16px', borderRadius: 6, fontSize: '.82rem' }}>Skip in {Math.max(0, skipAt - elapsed)}s</div>
-      ) : null}
-      {ad.click_url && <a href={ad.click_url} target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', inset: '40px 100px 40px 0', zIndex: 5, display: 'block' }} />}
+      {ad.click_url && <a href={ad.click_url} onClick={onClick} target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', inset: '40px 0 40px 0', zIndex: 5, display: 'block' }} />}
     </div>
   );
 }
@@ -846,8 +861,14 @@ export default function Watch() {
   const [commentCount, setCommentCount] = useState(0);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
-  const [ad, setAd] = useState(null);
-  const [showAd, setShowAd] = useState(false);
+  const [overlay, setOverlay] = useState(null);
+  const [adLoading, setAdLoading] = useState(false);
+  const adBreakRef = useRef(false);
+  const overlayRef = useRef(null);
+  const playVideoRef = useRef(null);
+  // plays one video ad full-screen and resolves true if it actually played
+  overlayRef.current = overlay;
+  playVideoRef.current = (ad) => new Promise((res) => setOverlay({ ad, done: (ok) => { setOverlay(null); res(!!ok); } }));
   const [error, setError] = useState('');
   const [inWatchlist, setInWatchlist] = useState(false);
 
@@ -879,11 +900,6 @@ export default function Watch() {
       .catch(() => setError('Failed to load movie'))
       .finally(() => setLoading(false));
 
-    // Fetch ad " absolute URL for Capacitor
-    fetch(`${API_BASE}/ads.php?action=get`, { credentials: 'include' })
-      .then(r => r.json())
-      .then(d => { if (d.ok && d.ad) setAd(d.ad); })
-      .catch(() => {});
   }, [slug]);
 
   if (loading) return (
@@ -923,9 +939,12 @@ export default function Watch() {
     : { intro: { start: movie.intro_start, end: movie.intro_end }, credits: movie.credits_start };
   const ytId = stream_type === 'youtube' ? getYouTubeId(play_url) : '';
   const handlePlay = () => {
+    if (adLoading) return;
     let started = false;
-    const startPlay = () => { if (started) return; started = true; setPlaying(true); if (ad) setShowAd(true); };
-    if (isAdMobAvailable()) { showInterstitial(startPlay, 'preroll'); setTimeout(startPlay, 6000); } else startPlay(); // never let a stuck ad block the movie
+    const startPlay = () => { if (started) return; started = true; setAdLoading(false); setPlaying(true); };
+    setAdLoading(true);
+    runAdBreak('preroll', playVideoRef.current).then(startPlay, startPlay);
+    setTimeout(() => { if (!started && !adBreakRef.current && !overlayRef.current) startPlay(); }, 20000); // never let a stuck ad block the movie
   };
 
   return (
@@ -944,12 +963,6 @@ export default function Watch() {
 
       {!playing ? (
         <WatchHero movie={movie} access={access} onPlay={handlePlay} onSubscribe={() => navigate('/subscribe')} onTrailer={() => setTrailerOpen(true)} />
-      ) : showAd && ad ? (
-        <AdPlayer
-          ad={ad}
-          movieId={data?.movie?.id}
-          onFinish={() => { setShowAd(false); }}
-        />
       ) : stream_type === 'youtube' && ytId ? (
         <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '82vh', background: '#000' }}>
           <iframe key={ytId}
@@ -1051,6 +1064,18 @@ export default function Watch() {
           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: '1rem', fontWeight: 800, padding: '0 20px .5rem' }}>More Like This</div>
           <div style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '4px 20px 8px', scrollbarWidth: 'none' }}>
             {related.map(m => <MovieCard key={m.id} movie={m} />)}
+          </div>
+        </div>
+      )}
+      {adLoading && !overlay && !playing && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9990, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 36, height: 36, border: '3px solid rgba(255,255,255,.2)', borderTop: '3px solid #e50914', borderRadius: '50%', animation: 'spin .7s linear infinite' }} />
+        </div>
+      )}
+      {overlay && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '100%' }}>
+            <AdPlayer ad={overlay.ad} movieId={data?.movie?.id} onFinish={overlay.done} />
           </div>
         </div>
       )}

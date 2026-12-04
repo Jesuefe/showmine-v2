@@ -139,3 +139,34 @@ export async function showInterstitial(callback, kind = 'preroll') {
 export function isAdMobAvailable() {
   return NATIVE() && (initialized || startioOn);
 }
+// ---- Building blocks for the server-driven ad waterfall (see adNetworks.js) ----
+export function markAdShown() { noteShown(); }
+export function nativeStartIoAvailable() { return NATIVE() && startioOn; }
+export function nativeAdMobAvailable() { return NATIVE() && initialized; }
+
+// Each returns true only if an ad was actually shown (and has been closed).
+export async function tryStartIo() {
+  if (!NATIVE() || !startioOn) return false;
+  try {
+    let st = null;
+    for (let i = 0; i < 8; i++) { st = await StartIo.isReady(); if (st && st.ready) break; await new Promise(r => setTimeout(r, 500)); }
+    if (st && st.dbg && !st.ready) debugToast('Start.io: no ad (' + (st.error || 'still loading / no fill') + ')');
+    const r = await StartIo.show();
+    return !!(r && r.shown);
+  } catch (e) { return false; }
+}
+
+export async function tryAdMob(adUnit) {
+  if (!NATIVE() || !initialized) return false;
+  try {
+    if (!interstitialReady) { await prepareInterstitial(); await new Promise(r => setTimeout(r, 1500)); }
+    if (!interstitialReady) return false;
+    return await new Promise(async (resolve) => {
+      const done = (v) => { try { dismiss && dismiss.remove(); fail && fail.remove(); } catch (e) { /* ignore */ } interstitialReady = false; prepareInterstitial(); resolve(v); };
+      let dismiss, fail;
+      dismiss = await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => done(true));
+      fail = await AdMob.addListener(InterstitialAdPluginEvents.FailedToLoad, () => done(false));
+      try { await AdMob.showInterstitial(); } catch (e) { done(false); }
+    });
+  } catch (e) { return false; }
+}
