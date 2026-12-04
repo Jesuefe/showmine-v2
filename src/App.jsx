@@ -57,7 +57,8 @@ function PL({ children }) {
 }
 
 function AdMobInitializer() {
-  const { user } = useAuth();
+  const auth = useAuth();
+  const user = auth && auth.user;
   useEffect(() => { setAdUser(user); }, [user]);
   useEffect(() => { initAdMob(); }, []);
   return null;
@@ -91,7 +92,6 @@ function DeepLinkHandler() {
 export default function App() {
   return (
     <>
-      <AdMobInitializer />
       <BrowserRouter>
         <LaunchIntro />
         <DeepLinkHandler />
@@ -102,6 +102,7 @@ export default function App() {
            <ProfileProvider>
            <SupportProvider>
             <PushNotificationInitializer />
+            <AdMobInitializer />
             <KidsGuard />
             <ProfileGate />
             <Routes>
