@@ -18,6 +18,7 @@ import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
 public class StartIoPlugin extends Plugin {
     private StartAppAd ad;
     private boolean ready = false, loading = false, inited = false, testBuild = false;
+    private boolean triedAny = false;
     private String lastError = "";
 
     @PluginMethod
@@ -45,9 +46,16 @@ public class StartIoPlugin extends Plugin {
         if (act == null || !inited || loading || ready) return;
         loading = true;
         ad = new StartAppAd(act);
-        ad.loadAd(StartAppAd.AdMode.AUTOMATIC, new AdEventListener() {
+        // Video interstitial (skippable after a few seconds); falls back to any format if no video is available
+        ad.loadAd(StartAppAd.AdMode.VIDEO, new AdEventListener() {
             @Override public void onReceiveAd(Ad a) { loading = false; ready = true; }
-            @Override public void onFailedToReceiveAd(Ad a) { loading = false; ready = false; try { lastError = String.valueOf(a.getErrorMessage()); } catch (Throwable t) { lastError = "unknown"; } }
+            @Override public void onFailedToReceiveAd(Ad a) {
+                if (!triedAny) { triedAny = true; loading = false; ad = new StartAppAd(act); loading = true;
+                    ad.loadAd(StartAppAd.AdMode.AUTOMATIC, new AdEventListener() {
+                        @Override public void onReceiveAd(Ad b) { loading = false; ready = true; triedAny = false; }
+                        @Override public void onFailedToReceiveAd(Ad b) { loading = false; ready = false; triedAny = false; try { lastError = String.valueOf(b.getErrorMessage()); } catch (Throwable t) { lastError = "unknown"; } }
+                    });
+                    return; } loading = false; ready = false; try { lastError = String.valueOf(a.getErrorMessage()); } catch (Throwable t) { lastError = "unknown"; } }
         });
     }
 
