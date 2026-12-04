@@ -19,6 +19,7 @@ import Watch from './pages/Watch';
 import Browse from './pages/Browse';
 import Live from './pages/Live';
 import Search from './pages/Search';
+import Discover from './pages/Discover';
 import Profile from './pages/Profile';
 import Subscribe from './pages/Subscribe';
 import LaunchIntro from './components/LaunchIntro';
@@ -135,6 +136,7 @@ export default function App() {
               <Route path="/live"             element={<PL><Live /></PL>} />
               <Route path="/cc"               element={<PL><FreeCinema /></PL>} />
               <Route path="/search"           element={<PL><Search /></PL>} />
+              <Route path="/discover"         element={<PL><Discover /></PL>} />
               <Route path="/profile"          element={<PL><Profile /></PL>} />
               <Route path="/subscribe"        element={<PL><Subscribe /></PL>} />
               <Route path="/watchlist"        element={<PL><Watchlist /></PL>} />

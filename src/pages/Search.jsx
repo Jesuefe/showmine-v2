@@ -62,7 +62,8 @@ export default function Search() {
     let alive = true;
     const t = setTimeout(() => {
       setLoading(true);
-      client.get(`/movies.php?action=browse&q=${encodeURIComponent(term)}${type ? `&type=${type}` : ''}${filterQuery(filters)}`)
+      const natural = !nFilters && !type && term.split(/\s+/).length >= 3;
+      client.get(natural ? `/discover.php?action=smart&q=${encodeURIComponent(term)}` : `/movies.php?action=browse&q=${encodeURIComponent(term)}${type ? `&type=${type}` : ''}${filterQuery(filters)}`)
         .then(res => { if (alive && res.data.ok) setResults(res.data.movies || []); })
         .catch(() => {})
         .finally(() => { if (alive) { setLoading(false); setSearched(true); } });
@@ -125,6 +126,10 @@ export default function Search() {
 
       {showDiscover ? (
         <>
+          <button onClick={() => navigate('/discover')} style={{ width: '100%', textAlign: 'left', marginBottom: 20, padding: '14px 16px', borderRadius: 14, background: 'linear-gradient(135deg,#e50914,#7a0a10)', border: 'none', color: '#fff', cursor: 'pointer' }}>
+            <div style={{ fontWeight: 900, fontSize: '1rem' }}>Find me something to watch</div>
+            <div style={{ fontSize: '.78rem', opacity: .85, marginTop: 2 }}>Pick a mood or just describe it</div>
+          </button>
           {recent.length > 0 && (
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
