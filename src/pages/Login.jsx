@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import client from '../api/client';
 import { useI18n } from '../i18n/I18nContext';
 import LanguageSelector from '../components/LanguageSelector';
+import useGoogle from '../hooks/useGoogle';
+import GoogleButton, { OrDivider } from '../components/GoogleButton';
 
 
 function useIsMobile() {
@@ -30,6 +32,10 @@ export default function Login() {
   const nextRaw = params.get('next') || '/';
   const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/';
   const isMobile = useIsMobile();
+  const google = useGoogle({
+    onSignedIn: () => navigate(next, { replace: true }),
+    onNew: () => navigate('/register' + (next !== '/' ? `?next=${encodeURIComponent(next)}` : '') + (next !== '/' ? '&' : '?') + 'google=1'),
+  });
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -276,6 +282,8 @@ export default function Login() {
                 {loading ? t('signing_in') : t('sign_in')}
               </button>
             </form>
+
+            {google.enabled && (<><OrDivider /><GoogleButton onClick={google.start} busy={google.busy} onCancel={google.cancel} /></>)}
 
             <p style={{ textAlign: 'center', marginTop: '1.25rem', fontSize: '.84rem', color: 'rgba(255,255,255,.4)' }}>
               {t('dont_have_account')}{' '}

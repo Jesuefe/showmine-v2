@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import client from '../api/client';
+import { useAuth } from '../context/AuthContext';
+
+const KEY = 'sm_google_poll';
+const API = 'https://v2.showmine.ng/api/v2/google.php';
+const rand = () => { const a = new Uint8Array(32); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };
+
+// Google sign-in / sign-up. The browser does the Google part; this page polls
+// the server with a secret id until the sign-in finishes, so it works the same
+// inside the app and on the web. onNew(profile, poll) fires for first-time Google users.
+export default function useGoogle({ onSignedIn, onNew }) {
+  const { completeLogin } = useAuth();
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const timer = useRef(null);
+  const cb = useRef({ onSignedIn, onNew });
+  cb.current = { onSignedIn, onNew };
+
+  useEffect(() => { client.get('/google.php?action=config').then(r => setEnabled(!!r.data?.enabled)).catch(() => {}); }, []);
+
+  const stop = useCallback(() => { clearTimeout(timer.current); timer.current = null; }, []);
+
+  const poll = useCallback((id, until) => {
+    stop();
+    const tick = async () => {
+      if (Date.now() > until) { setBusy(false); sessionStorage.removeItem(KEY); return; }
+      try {
+        const r = (await client.get('/google.php', { params: { action: 'poll', poll: id } })).data;
+        if (r.ok && r.status === 'ok') { sessionStorage.removeItem(KEY); setBusy(false); completeLogin(r.token, r.user); cb.current.onSignedIn?.(r.user); return; }
+        if (r.ok && r.status === 'new') { sessionStorage.removeItem(KEY); setBusy(false); sessionStorage.setItem('sm_google_new', JSON.stringify({ id, profile: { email: r.email, name: r.name }, until: Date.now() + 20 * 60 * 1000 })); cb.current.onNew?.({ email: r.email, name: r.name }, id); return; }
+        if (!r.ok) { sessionStorage.removeItem(KEY); setBusy(false); return; }
+      } catch { /* keep trying */ }
+      timer.current = setTimeout(tick, 2000);
+    };
+    tick();
+  }, [completeLogin, stop]);
+
+  // Resume if the page reloaded (or the app came back) mid-flow
+  useEffect(() => {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+      if (s && Date.now() < s.until) { setBusy(true); poll(s.id, s.until); }
+    } catch { /* ignore */ }
+    const onVis = () => { if (document.visibilityState === 'visible' && sessionStorage.getItem(KEY)) { try { const s = JSON.parse(sessionStorage.getItem(KEY)); setBusy(true); poll(s.id, s.until); } catch { /* ignore */ } } };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
+  }, [poll, stop]);
+
+  const start = () => {
+    setError('');
+    const id = rand();
+    const until = Date.now() + 5 * 60 * 1000;
+    sessionStorage.setItem(KEY, JSON.stringify({ id, until }));
+    setBusy(true);
+    const url = `${API}?action=start&poll=${id}`;
+    if (Capacitor.isNativePlatform()) { window.location.href = url; } // the app hands it to the phone's browser
+    else { const w = window.open(url, '_blank'); if (!w) window.location.href = url; }
+    poll(id, until);
+  };
+
+  const cancel = () => { stop(); sessionStorage.removeItem(KEY); setBusy(false); };
+  return { enabled, busy, error, start, cancel };
+}
