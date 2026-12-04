@@ -33,13 +33,13 @@ public class StartIoPlugin extends Plugin {
                     StartAppAd.disableSplash();
                     inited = true;
                 }
-                load();
+                loadAdNow();
             } catch (Throwable t) { /* ads must never crash the app */ }
             JSObject r = new JSObject(); r.put("ok", inited); call.resolve(r);
         });
     }
 
-    private void load() {
+    private void loadAdNow() {
         final Activity act = getActivity();
         if (act == null || !inited || loading || ready) return;
         loading = true;
@@ -53,7 +53,7 @@ public class StartIoPlugin extends Plugin {
     @PluginMethod
     public void isReady(PluginCall call) {
         JSObject r = new JSObject(); r.put("ready", ready); call.resolve(r);
-        if (!ready) getActivity().runOnUiThread(this::load);
+        if (!ready) getActivity().runOnUiThread(this::loadAdNow);
     }
 
     /** Resolves {shown:true} once the ad is closed, {shown:false} if none could be shown. */
@@ -62,17 +62,17 @@ public class StartIoPlugin extends Plugin {
         final Activity act = getActivity();
         if (act == null || !inited || !ready || ad == null) {
             JSObject r = new JSObject(); r.put("shown", false); call.resolve(r);
-            if (act != null) act.runOnUiThread(this::load);
+            if (act != null) act.runOnUiThread(this::loadAdNow);
             return;
         }
         act.runOnUiThread(() -> {
             try {
                 ready = false;
                 ad.showAd(new AdDisplayListener() {
-                    @Override public void adHidden(Ad a) { JSObject r = new JSObject(); r.put("shown", true); call.resolve(r); load(); }
+                    @Override public void adHidden(Ad a) { JSObject r = new JSObject(); r.put("shown", true); call.resolve(r); loadAdNow(); }
                     @Override public void adDisplayed(Ad a) { }
                     @Override public void adClicked(Ad a) { }
-                    @Override public void adNotDisplayed(Ad a) { JSObject r = new JSObject(); r.put("shown", false); call.resolve(r); load(); }
+                    @Override public void adNotDisplayed(Ad a) { JSObject r = new JSObject(); r.put("shown", false); call.resolve(r); loadAdNow(); }
                 });
             } catch (Throwable t) { JSObject r = new JSObject(); r.put("shown", false); call.resolve(r); }
         });
