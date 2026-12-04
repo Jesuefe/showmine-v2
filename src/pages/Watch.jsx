@@ -1,6 +1,6 @@
 import { isIOSShell } from '../utils/platform';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { showInterstitial, isAdMobAvailable, setAdsBlocked } from '../services/admob';
+import { showInterstitial, isAdMobAvailable, setAdsBlocked, adsAllowed } from '../services/admob';
 import { useParams, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import Hls from 'hls.js';
@@ -274,14 +274,14 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
         dataTrackRef.current.lastSentBytes = dataTrackRef.current.bytesEstimate;
       }
       const playedSeconds = dataTrackRef.current.bytesEstimate / (0.2 * 1024 * 1024) * 5;
-      if (isAdMobAvailable() && playedSeconds - dataTrackRef.current.lastMidroll >= 1200) {
+      if (isAdMobAvailable() && adsAllowed('midroll') && playedSeconds - dataTrackRef.current.lastMidroll >= 1200) {
         dataTrackRef.current.lastMidroll = playedSeconds;
         const vid2 = videoRef.current;
         if (vid2) vid2.pause();
         showInterstitial(() => {
           const vid3 = videoRef.current;
           if (vid3) vid3.play().catch(() => {});
-        });
+        }, 'midroll');
       }
     }, 5000);
     return () => {
@@ -925,7 +925,7 @@ export default function Watch() {
   const handlePlay = () => {
     let started = false;
     const startPlay = () => { if (started) return; started = true; setPlaying(true); if (ad) setShowAd(true); };
-    if (isAdMobAvailable()) { showInterstitial(startPlay); setTimeout(startPlay, 6000); } else startPlay(); // never let a stuck ad block the movie
+    if (isAdMobAvailable() && adsAllowed('preroll')) { showInterstitial(startPlay, 'preroll'); setTimeout(startPlay, 6000); } else startPlay(); // never let a stuck ad block the movie
   };
 
   return (

@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
-import { initAdMob } from './services/admob';
+import { initAdMob, setAdUser } from './services/admob';
 import { initPushNotifications } from './services/notifications';
 import { registerDevice } from './services/device';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -57,6 +57,8 @@ function PL({ children }) {
 }
 
 function AdMobInitializer() {
+  const { user } = useAuth();
+  useEffect(() => { setAdUser(user); }, [user]);
   useEffect(() => { initAdMob(); }, []);
   return null;
 }
