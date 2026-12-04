@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import * as tus from 'tus-js-client';
 import client from '../api/client';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import { PageHeader, Field, Button, Notice, heading } from '../components/ui';
 
 const card = { background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)', borderRadius: 14, padding: 16, marginBottom: 14 };
@@ -29,7 +31,9 @@ export default function Advertise() {
   const pay = async (id) => {
     setPayingId(id); setErr('');
     try {
-      const r = await client.post('/advertise.php?action=pay', { ad_id: id });
+      let pkg = '';
+      if (Capacitor.isNativePlatform()) { try { pkg = (await App.getInfo()).id || ''; } catch { /* ignore */ } }
+      const r = await client.post('/advertise.php?action=pay', { ad_id: id, pkg });
       window.location.href = r.data.url;
     } catch (e) { setErr(e.response?.data?.error || 'Could not open payment'); }
     setTimeout(() => setPayingId(0), 3000);

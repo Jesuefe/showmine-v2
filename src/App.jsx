@@ -82,6 +82,7 @@ function DeepLinkHandler() {
       mod.App.addListener('appUrlOpen', (event) => {
         try {
           const url = new URL(event.url);
+          if (url.protocol === 'showmine:') { if (url.host === 'paid') navigate('/advertise'); return; }
           const path = url.pathname;
           if (path) navigate(path + url.search);
         } catch (e) {}

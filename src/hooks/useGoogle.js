@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import client from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -49,13 +50,15 @@ export default function useGoogle({ onSignedIn, onNew }) {
     return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
   }, [poll, stop]);
 
-  const start = () => {
+  const start = async () => {
     setError('');
     const id = rand();
     const until = Date.now() + 5 * 60 * 1000;
     sessionStorage.setItem(KEY, JSON.stringify({ id, until }));
     setBusy(true);
-    const url = `${API}?action=start&poll=${id}`;
+    let pkg = '';
+    if (Capacitor.isNativePlatform()) { try { pkg = (await App.getInfo()).id || ''; } catch { /* ignore */ } }
+    const url = `${API}?action=start&poll=${id}` + (pkg ? `&pkg=${encodeURIComponent(pkg)}` : '');
     if (Capacitor.isNativePlatform()) { window.location.href = url; } // the app hands it to the phone's browser
     else { const w = window.open(url, '_blank'); if (!w) window.location.href = url; }
     poll(id, until);
