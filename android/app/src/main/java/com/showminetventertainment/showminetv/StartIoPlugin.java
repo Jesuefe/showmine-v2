@@ -29,7 +29,12 @@ public class StartIoPlugin extends Plugin {
             try {
                 if (!inited) {
                     // Test ads only in the ".test" build, never in the Play release.
-                    boolean test = act.getPackageName().endsWith(".test"); testBuild = test;
+                    boolean test = act.getPackageName().endsWith(".test");
+                    try {
+                        int rid = act.getResources().getIdentifier("startio_test_ads", "bool", act.getPackageName());
+                        if (rid != 0 && !act.getResources().getBoolean(rid)) test = false;   // "real ads" test APK
+                    } catch (Throwable ignored) { }
+                    testBuild = test;
                     StartAppSDK.setTestAdsEnabled(test);
                     StartAppSDK.init(act, call.getString("appId", "211528324"), false);
                     StartAppAd.disableSplash();

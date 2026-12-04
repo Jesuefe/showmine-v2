@@ -51,6 +51,8 @@ android {
         debug {
             applicationIdSuffix ".test"
             versionNameSuffix "-test"
+            // Start.io test ads on by default; the "real ads" test APK is built with -PrealAds
+            resValue "bool", "startio_test_ads", project.hasProperty("realAds") ? "false" : "true"
             signingConfig signingConfigs.test
         }
         release {
