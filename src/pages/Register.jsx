@@ -13,7 +13,11 @@ export default function Register() {
   const nextRaw = params.get('next') || '/';
   const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/';
   const nextQ = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
-  const [form, setForm] = useState({ full_name: '', email: '', username: '', password: '', confirm: '' });
+  const [form, setForm] = useState({ full_name: '', email: '', username: '', password: '', confirm: '', dob: '' });
+  const [agree, setAgree] = useState(false);
+  const [guardian, setGuardian] = useState(false);
+  const ageOf = (d) => { if (!d) return null; const b = new Date(d); if (isNaN(b)) return null; const n = new Date(); let a = n.getFullYear() - b.getFullYear(); const m = n.getMonth() - b.getMonth(); if (m < 0 || (m === 0 && n.getDate() < b.getDate())) a--; return a; };
+  const age = ageOf(form.dob);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -24,12 +28,17 @@ export default function Register() {
     setError('');
     if (form.password !== form.confirm) { setError('Passwords do not match'); return; }
     if (form.password.length < 6) { setError('Password must be at least 6 characters'); return; }
+    if (age === null || age < 0 || age > 120) { setError('Please enter your date of birth'); return; }
+    if (age < 13) { setError('Showmine is not available to children under 13.'); return; }
+    if (age < 18 && !guardian) { setError('Please confirm your parent or guardian has agreed to you using Showmine.'); return; }
+    if (!agree) { setError('Please accept the Terms and Privacy Policy to continue'); return; }
     setLoading(true);
     try {
       // Use the shared API client (absolute base URL) — a relative fetch() points at the
       // app's own local server inside the native Android app and always fails there.
       const res = await client.post('/auth.php?action=register', {
-        full_name: form.full_name, email: form.email, username: form.username, password: form.password
+        full_name: form.full_name, email: form.email, username: form.username, password: form.password,
+        date_of_birth: form.dob, guardian_consent: age < 18 ? guardian : false, accepted_terms: true
       });
       const data = res.data;
       if (data.ok) {
@@ -80,11 +89,23 @@ export default function Register() {
               </div>
             ))}
 
-            <p style={{ fontSize: '.72rem', color: 'rgba(255,255,255,.3)', marginBottom: '1rem', lineHeight: 1.5 }}>
-              By signing up you agree to our{' '}
-              <Link to="/terms" style={{ color: '#e50914' }}>Terms</Link> and{' '}
-              <Link to="/privacy" style={{ color: '#e50914' }}>Privacy Policy</Link>
-            </p>
+            <div style={{ marginBottom: '1rem' }}>
+              <label style={{ display: 'block', fontSize: '.78rem', color: 'rgba(255,255,255,.5)', marginBottom: 6 }}>Date of birth</label>
+              <input name="dob" type="date" value={form.dob} onChange={handle} required max={new Date().toISOString().slice(0, 10)}
+                style={{ width: '100%', padding: '.75rem 1rem', background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.1)', borderRadius: 8, color: '#fff', fontSize: '.9rem', outline: 'none', colorScheme: 'dark' }} />
+            </div>
+            {age !== null && age >= 13 && age < 18 && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: '.74rem', color: 'rgba(255,255,255,.55)', marginBottom: '1rem', lineHeight: 1.5 }}>
+                <input type="checkbox" checked={guardian} onChange={e => setGuardian(e.target.checked)} style={{ marginTop: 3 }} />
+                <span>I am under 18 and my parent or guardian has agreed to me creating this account and to our data being processed as described in the Privacy Policy.</span>
+              </label>
+            )}
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: '.74rem', color: 'rgba(255,255,255,.55)', marginBottom: '1rem', lineHeight: 1.5 }}>
+              <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>I agree to the{' '}
+                <Link to="/terms" style={{ color: '#e50914' }}>Terms</Link> and{' '}
+                <Link to="/privacy" style={{ color: '#e50914' }}>Privacy Policy</Link></span>
+            </label>
 
             <button type="submit" disabled={loading} style={{
               width: '100%', padding: '.85rem',
