@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { account } from '../api/extras';
 import { PageHeader, Field, Button, Notice, heading } from '../components/ui';
 import { Capacitor } from '@capacitor/core';
+import client from '../api/client';
 import { introSoundOn, setIntroSound } from '../components/LaunchIntro';
 
 const card = { background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.07)', borderRadius: 14, padding: 18, marginBottom: 16 };
@@ -14,6 +15,18 @@ export default function Settings() {
   const { user, setUser } = useAuth();
   const { lang, setLang, languages } = useI18n();
   const navigate = useNavigate();
+  const [adBusy, setAdBusy] = useState(false);
+  const openAdvertise = async () => {
+    if (adBusy) return;
+    setAdBusy(true);
+    let url = 'https://ads.showmine.ng/login.php';
+    try {
+      const res = await client.post('/web_handoff.php?action=create', { next: '/ads' });
+      if (res.data?.ok && res.data.code) url = `https://ads.showmine.ng/sso.php?code=${encodeURIComponent(res.data.code)}`;
+    } catch { /* fall back to the plain portal */ }
+    window.location.href = url;
+    setTimeout(() => setAdBusy(false), 3000);
+  };
 
   const [introSound, setIntroSoundState] = useState(introSoundOn);
   const [name, setName] = useState(user?.full_name || '');
@@ -89,6 +102,16 @@ export default function Settings() {
                 <span style={{ position: 'absolute', top: 3, left: introSound ? 25 : 3, width: 22, height: 22, borderRadius: '50%', background: '#fff', transition: 'left .25s cubic-bezier(.3,1.5,.5,1)' }} />
               </button>
             </div>
+          </div>
+        )}
+
+        {!user?.is_minor && (
+          <div style={card}>
+            <h2 style={h2}>Advertise on Showmine</h2>
+            <p style={{ color: 'rgba(255,255,255,.55)', fontSize: '.85rem', lineHeight: 1.5, margin: '0 0 12px' }}>
+              Reach Showmine viewers with your own video ad. You'll upload your ad and pay securely on our website.
+            </p>
+            <Button onClick={openAdvertise} disabled={adBusy}>{adBusy ? 'Opening…' : 'Publish an ad'}</Button>
           </div>
         )}
 
