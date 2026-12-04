@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const StartIo = registerPlugin('StartIo');
 let startioOn = false;
+let dbgBuild = false; // true in the side-by-side .test apps: show why an ad did not appear
 function debugToast(msg) {
   try {
     const d = document.createElement('div');
@@ -31,6 +32,16 @@ function readState() {
 function noteShown() {
   try { const s = readState(); s.n += 1; s.last = Date.now(); localStorage.setItem('sm_ad_state', JSON.stringify(s)); } catch (e) { /* ignore */ }
 }
+export function adsDenyReason(kind) {
+  if (blocked) return 'Kids mode';
+  if (adUser && adUser.is_minor) return 'account under 18';
+  if (adUser && adUser.sub && adUser.sub.has_ads === false) return 'plan has no ads';
+  const s = readState();
+  if (s.n >= MAX_PER_DAY) return 'daily limit reached';
+  if (s.last && Date.now() - s.last < MIN_GAP_MS) return 'less than 8 min since last ad';
+  if (kind === 'preroll' && Date.now() - SESSION_START < SESSION_GRACE_MS) return 'first minute after opening';
+  return 'unknown';
+}
 export function adsAllowed(kind) {
   if (blocked) return false;
   if (adUser) {
@@ -56,7 +67,7 @@ const MAX_RETRIES = 3;
 
 export async function initAdMob() {
   if (!NATIVE()) return;
-  try { const r = await StartIo.init({ appId: '211528324' }); startioOn = !!(r && r.ok); } catch (e) { startioOn = false; debugToast('Start.io init failed: ' + (e && e.message)); }
+  try { const r = await StartIo.init({ appId: '211528324' }); startioOn = !!(r && r.ok); dbgBuild = !!(r && r.dbg); } catch (e) { startioOn = false; debugToast('Start.io init failed: ' + (e && e.message)); }
   try {
     await AdMob.initialize({
       requestTrackingAuthorization: true,
@@ -85,13 +96,14 @@ export async function prepareInterstitial() {
 }
 
 export async function showInterstitial(callback, kind = 'preroll') {
-  if (!NATIVE() || !adsAllowed(kind)) { if (callback) callback(); return; }
+  if (!NATIVE()) { if (callback) callback(); return; }
+  if (!adsAllowed(kind)) { if (dbgBuild) debugToast('Ad skipped by rules: ' + adsDenyReason(kind)); if (callback) callback(); return; }
   if (startioOn) {
     try {
       // give Start.io a few seconds to load its ad
       let st = null;
       for (let i = 0; i < 8; i++) { st = await StartIo.isReady(); if (st && st.ready) break; await new Promise(r => setTimeout(r, 500)); }
-      if (st && st.test && !st.ready) debugToast('Start.io: no ad (' + (st.error || 'still loading') + ')');
+      if (st && st.dbg && !st.ready) debugToast('Start.io: no ad (' + (st.error || 'still loading / no fill') + ')');
       const r = await StartIo.show();
       if (r && r.shown) { noteShown(); if (callback) callback(); return; }
     } catch (e) { /* fall back to AdMob */ }

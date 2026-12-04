@@ -42,7 +42,7 @@ public class StartIoPlugin extends Plugin {
                 }
                 loadAdNow();
             } catch (Throwable t) { /* ads must never crash the app */ }
-            JSObject r = new JSObject(); r.put("ok", inited); call.resolve(r);
+            JSObject r = new JSObject(); r.put("ok", inited); r.put("dbg", act.getPackageName().endsWith(".test")); call.resolve(r);
         });
     }
 
@@ -66,7 +66,7 @@ public class StartIoPlugin extends Plugin {
 
     @PluginMethod
     public void isReady(PluginCall call) {
-        JSObject r = new JSObject(); r.put("ready", ready); r.put("error", lastError); r.put("test", testBuild); r.put("inited", inited); call.resolve(r);
+        JSObject r = new JSObject(); r.put("ready", ready); r.put("error", lastError); r.put("test", testBuild); r.put("dbg", getActivity() != null && getActivity().getPackageName().endsWith(".test")); r.put("inited", inited); call.resolve(r);
         if (!ready) getActivity().runOnUiThread(this::loadAdNow);
     }
 

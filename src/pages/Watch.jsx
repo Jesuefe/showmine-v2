@@ -925,7 +925,7 @@ export default function Watch() {
   const handlePlay = () => {
     let started = false;
     const startPlay = () => { if (started) return; started = true; setPlaying(true); if (ad) setShowAd(true); };
-    if (isAdMobAvailable() && adsAllowed('preroll')) { showInterstitial(startPlay, 'preroll'); setTimeout(startPlay, 6000); } else startPlay(); // never let a stuck ad block the movie
+    if (isAdMobAvailable()) { showInterstitial(startPlay, 'preroll'); setTimeout(startPlay, 6000); } else startPlay(); // never let a stuck ad block the movie
   };
 
   return (
