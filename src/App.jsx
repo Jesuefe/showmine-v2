@@ -35,6 +35,7 @@ import DataUsage from './pages/DataUsage';
 import Sessions from './pages/Sessions';
 import Advertise from './pages/Advertise';
 import AgePrompt from './components/AgePrompt';
+import GoogleReturn from './components/GoogleReturn';
 import KidsSetup from './pages/KidsSetup';
 import ParentZone from './kids/ParentZone';
 import FreeCinema from './pages/FreeCinema';
@@ -79,10 +80,17 @@ function DeepLinkHandler() {
   useEffect(() => {
     if (!window.Capacitor?.isNativePlatform?.()) return;
     import('@capacitor/app').then((mod) => {
+      mod.App.getLaunchUrl?.().then((l) => {
+        try { const u = new URL(l?.url || ''); if (u.protocol === 'showmine:' && u.host === 'login') { const c = u.searchParams.get('code'); if (c) { localStorage.setItem('sm_google_code', c); window.dispatchEvent(new Event('sm-google-code')); } } } catch (e) {}
+      }).catch(() => {});
       mod.App.addListener('appUrlOpen', (event) => {
         try {
           const url = new URL(event.url);
-          if (url.protocol === 'showmine:') { if (url.host === 'paid') navigate('/advertise'); return; }
+          if (url.protocol === 'showmine:') {
+            if (url.host === 'paid') navigate('/advertise');
+            if (url.host === 'login') { const c = url.searchParams.get('code'); if (c) { localStorage.setItem('sm_google_code', c); window.dispatchEvent(new Event('sm-google-code')); } }
+            return;
+          }
           const path = url.pathname;
           if (path) navigate(path + url.search);
         } catch (e) {}
@@ -107,6 +115,7 @@ export default function App() {
             <PushNotificationInitializer />
             <AdMobInitializer />
             <AgePrompt />
+            <GoogleReturn />
             <KidsGuard />
             <ProfileGate />
             <Routes>
