@@ -13,7 +13,7 @@ const labelStyle = { display: 'block', fontSize: '.78rem', color: 'rgba(255,255,
 const small = { fontSize: '.78rem', color: 'rgba(255,255,255,.45)', lineHeight: 1.5, margin: '10px 0 0' };
 
 function readGoogleNew() {
-  try { const s = JSON.parse(sessionStorage.getItem('sm_google_new') || 'null'); return s && Date.now() < s.until ? s : null; } catch { return null; }
+  try { const s = JSON.parse(localStorage.getItem('sm_google_new') || 'null'); return s && Date.now() < s.until ? s : null; } catch { return null; }
 }
 
 export default function Register() {
@@ -76,7 +76,7 @@ export default function Register() {
         const r = (await client.post('/google.php?action=complete', {
           poll: g.id, username: form.username, full_name: form.full_name, date_of_birth: form.dob, guardian_consent: age < 18 ? guardian : false, accepted_terms: true,
         })).data;
-        if (r.ok) { sessionStorage.removeItem('sm_google_new'); completeLogin(r.token, r.user); navigate(next, { replace: true }); }
+        if (r.ok) { localStorage.removeItem('sm_google_new'); completeLogin(r.token, r.user); navigate(next, { replace: true }); }
         else setError(r.error || 'Sign-up failed');
       } else {
         const res = await client.post('/auth.php?action=register', {
@@ -186,7 +186,7 @@ export default function Register() {
               {t('already_have_account')}{' '}<Link to={'/login' + nextQ} style={{ color: '#e50914', fontWeight: 700 }}>{t('sign_in')}</Link>
             </p>
           )}
-          {g && <p style={{ textAlign: 'center', marginTop: '1rem' }}><button type="button" onClick={() => { sessionStorage.removeItem('sm_google_new'); setG(null); setStep(0); }} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.4)', fontSize: '.8rem', cursor: 'pointer' }}>Use email instead</button></p>}
+          {g && <p style={{ textAlign: 'center', marginTop: '1rem' }}><button type="button" onClick={() => { localStorage.removeItem('sm_google_new'); setG(null); setStep(0); }} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,.4)', fontSize: '.8rem', cursor: 'pointer' }}>Use email instead</button></p>}
         </div>
         <p style={{ textAlign: 'center', marginTop: '1.25rem', fontSize: '.72rem', color: 'rgba(255,255,255,.2)' }}>© 2026 Showmine Entertainment</p>
       </div>

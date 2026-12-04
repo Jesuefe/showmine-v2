@@ -27,12 +27,12 @@ export default function useGoogle({ onSignedIn, onNew }) {
   const poll = useCallback((id, until) => {
     stop();
     const tick = async () => {
-      if (Date.now() > until) { setBusy(false); sessionStorage.removeItem(KEY); return; }
+      if (Date.now() > until) { setBusy(false); localStorage.removeItem(KEY); return; }
       try {
         const r = (await client.get('/google.php', { params: { action: 'poll', poll: id } })).data;
-        if (r.ok && r.status === 'ok') { sessionStorage.removeItem(KEY); setBusy(false); completeLogin(r.token, r.user); cb.current.onSignedIn?.(r.user); return; }
-        if (r.ok && r.status === 'new') { sessionStorage.removeItem(KEY); setBusy(false); sessionStorage.setItem('sm_google_new', JSON.stringify({ id, profile: { email: r.email, name: r.name }, until: Date.now() + 20 * 60 * 1000 })); cb.current.onNew?.({ email: r.email, name: r.name }, id); return; }
-        if (!r.ok) { sessionStorage.removeItem(KEY); setBusy(false); return; }
+        if (r.ok && r.status === 'ok') { localStorage.removeItem(KEY); setBusy(false); completeLogin(r.token, r.user); cb.current.onSignedIn?.(r.user); return; }
+        if (r.ok && r.status === 'new') { localStorage.removeItem(KEY); setBusy(false); localStorage.setItem('sm_google_new', JSON.stringify({ id, profile: { email: r.email, name: r.name }, until: Date.now() + 20 * 60 * 1000 })); cb.current.onNew?.({ email: r.email, name: r.name }, id); return; }
+        if (!r.ok) { localStorage.removeItem(KEY); setBusy(false); return; }
       } catch { /* keep trying */ }
       timer.current = setTimeout(tick, 2000);
     };
@@ -42,19 +42,28 @@ export default function useGoogle({ onSignedIn, onNew }) {
   // Resume if the page reloaded (or the app came back) mid-flow
   useEffect(() => {
     try {
-      const s = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+      const s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && Date.now() < s.until) { setBusy(true); poll(s.id, s.until); }
     } catch { /* ignore */ }
-    const onVis = () => { if (document.visibilityState === 'visible' && sessionStorage.getItem(KEY)) { try { const s = JSON.parse(sessionStorage.getItem(KEY)); setBusy(true); poll(s.id, s.until); } catch { /* ignore */ } } };
+    const onVis = () => { if (document.visibilityState === 'visible' && localStorage.getItem(KEY)) { try { const s = JSON.parse(localStorage.getItem(KEY)); setBusy(true); poll(s.id, s.until); } catch { /* ignore */ } } };
     document.addEventListener('visibilitychange', onVis);
-    return () => { stop(); document.removeEventListener('visibilitychange', onVis); };
+    // Android freezes the page while the browser is in front; wake the poll the moment the app is active again
+    const wake = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && Date.now() < s.until) { setBusy(true); poll(s.id, s.until); } } catch { /* ignore */ } };
+    const subs = [];
+    if (Capacitor.isNativePlatform()) {
+      App.addListener('appStateChange', ({ isActive }) => { if (isActive) wake(); }).then(h => subs.push(h)).catch(() => {});
+      App.addListener('resume', wake).then(h => subs.push(h)).catch(() => {});
+      App.addListener('appUrlOpen', wake).then(h => subs.push(h)).catch(() => {});
+    }
+    window.addEventListener('focus', wake);
+    return () => { stop(); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', wake); subs.forEach(h => h.remove && h.remove()); };
   }, [poll, stop]);
 
   const start = async () => {
     setError('');
     const id = rand();
     const until = Date.now() + 5 * 60 * 1000;
-    sessionStorage.setItem(KEY, JSON.stringify({ id, until }));
+    localStorage.setItem(KEY, JSON.stringify({ id, until }));
     setBusy(true);
     let pkg = '';
     if (Capacitor.isNativePlatform()) { try { pkg = (await App.getInfo()).id || ''; } catch { /* ignore */ } }
@@ -64,6 +73,6 @@ export default function useGoogle({ onSignedIn, onNew }) {
     poll(id, until);
   };
 
-  const cancel = () => { stop(); sessionStorage.removeItem(KEY); setBusy(false); };
+  const cancel = () => { stop(); localStorage.removeItem(KEY); setBusy(false); };
   return { enabled, busy, error, start, cancel };
 }
