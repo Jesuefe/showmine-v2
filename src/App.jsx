@@ -34,6 +34,7 @@ import Kids from './pages/Kids';
 import DataUsage from './pages/DataUsage';
 import Sessions from './pages/Sessions';
 import Advertise from './pages/Advertise';
+import AgePrompt from './components/AgePrompt';
 import KidsSetup from './pages/KidsSetup';
 import ParentZone from './kids/ParentZone';
 import FreeCinema from './pages/FreeCinema';
@@ -104,6 +105,7 @@ export default function App() {
            <SupportProvider>
             <PushNotificationInitializer />
             <AdMobInitializer />
+            <AgePrompt />
             <KidsGuard />
             <ProfileGate />
             <Routes>
