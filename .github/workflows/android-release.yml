@@ -39,8 +39,11 @@ jobs:
             echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
             echo "VITE_ENABLE_PUSH=true" >> "$GITHUB_ENV"
             echo "Push notifications enabled"
+          elif [ -f android/app/google-services.json ]; then
+            echo "VITE_ENABLE_PUSH=true" >> "$GITHUB_ENV"
+            echo "Push notifications enabled (committed google-services.json)"
           else
-            echo "No GOOGLE_SERVICES_JSON secret: building without push notifications"
+            echo "No google-services.json: building without push notifications"
           fi
 
       - name: Build web app
