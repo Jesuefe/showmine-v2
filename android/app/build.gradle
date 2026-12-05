@@ -61,6 +61,8 @@ android {
             }
             // R8: shrink + obfuscate + optimize (Play's "DEX code optimization" requirement)
             minifyEnabled true
+            // Ship native debug symbols inside the AAB so Play can read native crashes/ANRs
+            ndk { debugSymbolLevel 'SYMBOL_TABLE' }
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
