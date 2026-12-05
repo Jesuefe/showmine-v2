@@ -1,4 +1,4 @@
-﻿workflows:
+workflows:
   ios-release:
     name: iOS Release
     max_build_duration: 60
@@ -20,6 +20,15 @@
           npm install @capacitor/ios
           npx cap add ios || true
           npx cap sync ios
+      - name: Register showmine:// URL scheme (Google sign-in return)
+        script: |
+          PLIST=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string com.showminetventertainment.showmine" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string showmine" "$PLIST"
       - name: Install CocoaPods
         script: |
           cd ios/App
