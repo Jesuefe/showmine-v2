@@ -19,7 +19,7 @@ import KidsTimeGate from '../kids/KidsTimeGate';
 import { useSubtitles, PlayerSettings, SkipIntro, NextEpisodeCard, pipSupported, togglePiP, EXTRAS_CSS } from '../components/PlayerExtras';
 
 const API_BASE = 'https://v2.showmine.ng/api/v2';
-const plog = (o) => { try { fetch(`${API_BASE}/playerlog.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, ua: navigator.userAgent.slice(0, 90), v: '2.0.20' }), keepalive: true }).catch(() => {}); } catch { /* ignore */ } };
+const plog = (o) => { try { fetch(`${API_BASE}/playerlog.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, ua: navigator.userAgent.slice(0, 90), v: '2.0.21' }), keepalive: true }).catch(() => {}); } catch { /* ignore */ } };
 
 function getYouTubeId(url) {
   if (!url) return '';

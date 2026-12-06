@@ -48,10 +48,10 @@ export function adsAllowed(kind) {
     if (adUser.is_minor) return false;
     if (adUser.sub && adUser.sub.has_ads === false) return false;
   }
+  if (kind === 'preroll') return true; // pre-roll is mandatory before every movie (no grace period, gap or daily cap)
   const s = readState();
   if (s.n >= MAX_PER_DAY) return false;
   if (s.last && Date.now() - s.last < MIN_GAP_MS) return false;
-  if (kind === 'preroll' && Date.now() - SESSION_START < SESSION_GRACE_MS) return false;
   return true;
 }
 
