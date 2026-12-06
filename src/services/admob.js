@@ -149,9 +149,10 @@ export async function tryStartIo() {
   if (!NATIVE() || !startioOn) return false;
   try {
     let st = null;
-    for (let i = 0; i < 8; i++) { st = await StartIo.isReady(); if (st && st.ready) break; await new Promise(r => setTimeout(r, 500)); }
+    for (let i = 0; i < 12; i++) { st = await StartIo.isReady(); if (st && st.ready) break; await new Promise(r => setTimeout(r, 500)); }
     if (st && st.dbg && !st.ready) debugToast('Start.io: no ad (' + (st.error || 'still loading / no fill') + ')');
     const r = await StartIo.show();
+    try { fetch('https://v2.showmine.ng/api/v2/playerlog.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: 'startio', ready: !!(st && st.ready), inited: st && st.inited, error: st && st.error, shown: !!(r && r.shown), v: '2.0.22' }), keepalive: true }).catch(() => {}); } catch (e2) { /* ignore */ }
     return !!(r && r.shown);
   } catch (e) { return false; }
 }
