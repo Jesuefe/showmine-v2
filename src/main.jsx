@@ -9,7 +9,7 @@ import App from './App';
 installFeel();
 // Diagnostics: report app start + uncaught JS errors (helps find black-screen causes)
 try {
-  const send = (o) => fetch('https://v2.showmine.ng/api/v2/playerlog.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, v: '2.0.19', ua: navigator.userAgent.slice(0, 90) }), keepalive: true }).catch(() => {});
+  const send = (o) => fetch('https://v2.showmine.ng/api/v2/playerlog.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, v: '2.0.20', ua: navigator.userAgent.slice(0, 90) }), keepalive: true }).catch(() => {});
   send({ t: 'app_start', path: location.pathname });
   window.addEventListener('error', (e) => send({ t: 'js_error', msg: String(e.message).slice(0, 300), src: String(e.filename || '').slice(-60), line: e.lineno, col: e.colno, path: location.pathname }));
   window.addEventListener('unhandledrejection', (e) => send({ t: 'js_reject', msg: String((e.reason && (e.reason.stack || e.reason.message)) || e.reason).slice(0, 400), path: location.pathname }));
