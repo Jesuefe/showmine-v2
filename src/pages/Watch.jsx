@@ -19,6 +19,7 @@ import KidsTimeGate from '../kids/KidsTimeGate';
 import { useSubtitles, PlayerSettings, SkipIntro, NextEpisodeCard, pipSupported, togglePiP, EXTRAS_CSS } from '../components/PlayerExtras';
 
 const API_BASE = 'https://v2.showmine.ng/api/v2';
+const plog = (o) => { try { fetch(`${API_BASE}/playerlog.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, ua: navigator.userAgent.slice(0, 90), v: '2.0.18' }), keepalive: true }).catch(() => {}); } catch { /* ignore */ } };
 
 function getYouTubeId(url) {
   if (!url) return '';
@@ -175,6 +176,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
     if (hlsRef.current) { hlsRef.current.destroy(); hlsRef.current = null; }
     setLoading(true);
     setError('');
+    plog({ t: 'boot', url, streamType, mse: Hls.isSupported(), cap: !!window.Capacitor });
 
     if (streamType === 'hls') {
       const isCapacitor = !!(window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:' || window.Android);
@@ -213,6 +215,7 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
           vid.play().catch(() => {});
         });
         hls.on(Hls.Events.ERROR, (e, d) => {
+          plog({ t: 'hls_error', type: d.type, details: d.details, fatal: d.fatal, status: d.response && d.response.code, url });
           if (d.fatal) {
             // iPhone shell: same fallback as the old PHP site (Apple's native HLS), instead of an error
             if ((isIOSShell() || isCapacitor) && vid.canPlayType('application/vnd.apple.mpegurl')) {
@@ -613,6 +616,9 @@ function ShowminePlayer({ url, streamType, title, onBack, movieId, episodeId, ba
         poster={BLANK_POSTER}
         controlsList="nodownload noremoteplayback"
         onContextMenu={e => e.preventDefault()}
+        onError={(e) => { const m = e.currentTarget.error; plog({ t: 'video_error', code: m && m.code, msg: m && m.message, url, streamType, movieId, episodeId }); setError('Playback error' + (m ? ' (' + m.code + ')' : '') + '. Please try again.'); }}
+        onLoadedMetadata={(e) => plog({ t: 'loadedmetadata', w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight, dur: e.currentTarget.duration, url })}
+        onPlaying={() => plog({ t: 'playing', url })}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
       />
 
