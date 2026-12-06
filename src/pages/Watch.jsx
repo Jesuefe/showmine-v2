@@ -19,7 +19,7 @@ import KidsTimeGate from '../kids/KidsTimeGate';
 import { useSubtitles, PlayerSettings, SkipIntro, NextEpisodeCard, pipSupported, togglePiP, EXTRAS_CSS } from '../components/PlayerExtras';
 
 const API_BASE = 'https://v2.showmine.ng/api/v2';
-const plog = (o) => { try { fetch(`${API_BASE}/playerlog.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, ua: navigator.userAgent.slice(0, 90), v: '2.0.22' }), keepalive: true }).catch(() => {}); } catch { /* ignore */ } };
+const plog = (o) => { try { fetch(`${API_BASE}/playerlog.php`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...o, ua: navigator.userAgent.slice(0, 90), v: '2.0.23' }), keepalive: true }).catch(() => {}); } catch { /* ignore */ } };
 
 function getYouTubeId(url) {
   if (!url) return '';
@@ -1006,7 +1006,12 @@ export default function Watch() {
         </button>
       )}
 
-      {!playing ? (
+      {overlay && !playing ? (
+        // Pre-roll: the ad takes the player's own spot at the top; the rest of the page stays visible below
+        <div style={{ paddingTop: 'env(safe-area-inset-top)', background: '#000' }}>
+          <AdPlayer ad={overlay.ad} movieId={data?.movie?.id} onFinish={overlay.done} />
+        </div>
+      ) : !playing ? (
         <WatchHero movie={movie} access={access} onPlay={handlePlay} onSubscribe={() => navigate('/subscribe')} onTrailer={() => setTrailerOpen(true)} />
       ) : stream_type === 'youtube' && ytId ? (
         <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', maxHeight: '82vh', background: '#000' }}>
@@ -1117,7 +1122,7 @@ export default function Watch() {
           <div style={{ width: 36, height: 36, border: '3px solid rgba(255,255,255,.2)', borderTop: '3px solid #e50914', borderRadius: '50%', animation: 'spin .7s linear infinite' }} />
         </div>
       )}
-      {overlay && (
+      {overlay && playing && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ width: '100%' }}>
             <AdPlayer ad={overlay.ad} movieId={data?.movie?.id} onFinish={overlay.done} />
